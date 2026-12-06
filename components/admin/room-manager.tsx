@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState, useTransition } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import type { RoomScheduleDay } from "@/lib/room-schedule";
 import {
   createRoom,
   deleteRoom,
@@ -39,9 +40,8 @@ const DAY_LABELS = [
 
 const DEFAULT_GROUP_CAPACITY = 4;
 
-type RoomDay = {
+type RoomDay = RoomScheduleDay & {
   id: number;
-  day: number;
 };
 
 type Room = {

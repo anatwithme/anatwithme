@@ -14,7 +14,8 @@ export default async function RoomsPage() {
       group_capacity,
       room_day (
         id,
-        day
+        day,
+        hours
       )
     `,
     )
