@@ -355,7 +355,7 @@ export function StudentRosterTable({
                         {isOwner && (
                           <DropdownMenuItem 
                             style={{ cursor: "pointer" }}
-                            className="text-blue-500 focus:text-blue-500"
+                            className="text-blue-700 focus:text-blue-700 dark:text-blue-300 dark:focus:text-blue-300"
                             onSelect={(event) => {
                               event.preventDefault();
                               setPendingPromotionStudent(student);
