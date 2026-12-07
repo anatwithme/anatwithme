@@ -515,6 +515,12 @@ export default function ProfileForm({
                       </Link>
                       , then come back to save. Your selections have not been
                       changed.
+                      {selectedFile ? (
+                        <>
+                          {" "}Your pending profile photo is not preserved when
+                          you leave this page; select it again when you return.
+                        </>
+                      ) : null}
                     </StatusCallout>
                   </div>
                 ) : null}
