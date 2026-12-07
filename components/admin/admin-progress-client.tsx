@@ -440,14 +440,28 @@ function ProgressCell({
   percent: number;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3 text-sm">
+    <div
+      className="space-y-2"
+      role="progressbar"
+      aria-label="Task completion"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      aria-valuetext={`${completed} of ${total} complete, ${percent}%`}
+    >
+      <div
+        aria-hidden="true"
+        className="flex items-center justify-between gap-3 text-sm"
+      >
         <span className="font-medium">{percent}%</span>
         <span className="text-muted-foreground">
           {completed}/{total}
         </span>
       </div>
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        aria-hidden="true"
+        className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+      >
         <div
           className="h-full rounded-full bg-primary transition-all"
           style={{ width: `${percent}%` }}
