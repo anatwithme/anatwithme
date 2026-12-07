@@ -77,6 +77,7 @@ import {
   weekdaysForPreference,
 } from "@/lib/scheduling-window";
 import { StudentAvailabilityDialog } from "@/components/admin/student-availability-dialog";
+import { meetingFitsRoomSchedule, type RoomScheduleDay } from "@/lib/room-schedule";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -171,6 +172,7 @@ type RoomOption = {
   id: number;
   building: string | null;
   room_number: string | null;
+  schedule: RoomScheduleDay[];
 };
 
 type CreateGroupFormState = {
@@ -308,6 +310,21 @@ function formatManualPreference(preference: GroupPreference) {
   return preference === "in_person" ? "In-person" : "Online";
 }
 
+function roomLabel(room: RoomOption) {
+  return `${room.building ?? "Unknown"} ${room.room_number ?? ""}`.trim();
+}
+
+function roomsOpenForMeeting(
+  rooms: RoomOption[],
+  dayOfWeek: number,
+  meetStartTime: string,
+  meetEndTime: string,
+) {
+  return rooms.filter((room) =>
+    meetingFitsRoomSchedule(room.schedule, dayOfWeek, meetStartTime, meetEndTime),
+  );
+}
+
 function scheduleHint(preference: GroupPreference) {
   return preference === "in_person"
     ? "In-person groups meet Monday–Friday, 7:00 AM–7:00 PM."
@@ -438,6 +455,15 @@ export default function AdminGroupsClient({
     meetEndTime: editForm.meetEndTime,
     preference: editForm.preference,
   };
+  const editOpenRooms = roomsOpenForMeeting(
+    rooms,
+    editForm.dayOfWeek,
+    editForm.meetStartTime,
+    editForm.meetEndTime,
+  );
+  const selectedRoomIsOpen =
+    editForm.roomId == null ||
+    editOpenRooms.some((room) => room.id === editForm.roomId);
   const createScheduleChoices = scheduleChoices(
     createForm.preference,
     createForm.dayOfWeek,
@@ -1058,10 +1084,19 @@ export default function AdminGroupsClient({
               value={String(editForm.dayOfWeek)}
               disabled={updatingGroup}
               onChange={(event) => {
+                const dayOfWeek = Number(event.target.value);
                 setEditWarnings([]);
                 setEditForm((current) => ({
                   ...current,
-                  dayOfWeek: Number(event.target.value),
+                  dayOfWeek,
+                  roomId: roomsOpenForMeeting(
+                    rooms,
+                    dayOfWeek,
+                    current.meetStartTime,
+                    current.meetEndTime,
+                  ).some((room) => room.id === current.roomId)
+                    ? current.roomId
+                    : null,
                 }));
               }}
             >
@@ -1082,11 +1117,20 @@ export default function AdminGroupsClient({
               disabled={updatingGroup}
               onChange={(event) => {
                 const meetStartTime = `${event.target.value}:00`;
+                const meetEndTime = meetingEndTime(meetStartTime);
                 setEditWarnings([]);
                 setEditForm((current) => ({
                   ...current,
                   meetStartTime,
-                  meetEndTime: meetingEndTime(meetStartTime),
+                  meetEndTime,
+                  roomId: roomsOpenForMeeting(
+                    rooms,
+                    current.dayOfWeek,
+                    meetStartTime,
+                    meetEndTime,
+                  ).some((room) => room.id === current.roomId)
+                    ? current.roomId
+                    : null,
                 }));
               }}
             >
@@ -1119,16 +1163,29 @@ export default function AdminGroupsClient({
             onChange={(event) => {
               const nextPreference = event.target.value as GroupPreference;
               setEditWarnings([]);
-              setEditForm((current) => ({
-                ...current,
-                ...clampMeetingSchedule(
+              setEditForm((current) => {
+                const nextMeeting = clampMeetingSchedule(
                   current.dayOfWeek,
                   current.meetStartTime,
                   nextPreference,
-                ),
-                preference: nextPreference,
-                roomId: nextPreference === "online" ? null : current.roomId,
-              }));
+                );
+                return {
+                  ...current,
+                  ...nextMeeting,
+                  preference: nextPreference,
+                  roomId:
+                    nextPreference === "online"
+                      ? null
+                      : roomsOpenForMeeting(
+                          rooms,
+                          nextMeeting.dayOfWeek,
+                          nextMeeting.meetStartTime,
+                          nextMeeting.meetEndTime,
+                        ).some((room) => room.id === current.roomId)
+                        ? current.roomId
+                        : null,
+                };
+              });
             }}
           >
             <option value="in_person">In-person</option>
@@ -1153,15 +1210,34 @@ export default function AdminGroupsClient({
               }}
             >
               <option value="">Auto assign room</option>
-              {rooms.map((room) => (
+              {editOpenRooms.map((room) => (
                 <option key={room.id} value={room.id}>
-                  {room.building ?? "Unknown"} {room.room_number ?? ""}
+                  {roomLabel(room)}
                 </option>
               ))}
+              {!selectedRoomIsOpen && editForm.roomId != null
+                ? rooms
+                    .filter((room) => room.id === editForm.roomId)
+                    .map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {roomLabel(room)}
+                      </option>
+                    ))
+                : null}
             </select>
-            <p className="text-muted-foreground text-sm">
-              Choose a specific room for this in-person group, or leave blank to let the system automatically assign one.
-            </p>
+            {editOpenRooms.length === 0 ? (
+              <p className="text-sm text-destructive">
+                No room is open for this entire meeting.
+              </p>
+            ) : !selectedRoomIsOpen ? (
+              <p className="text-sm text-destructive">
+                The selected room is not open for this entire meeting.
+              </p>
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                Choose a room that is open for the whole meeting, or leave blank to assign one automatically.
+              </p>
+            )}
           </div>
         ) : null}
 

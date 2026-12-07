@@ -113,6 +113,41 @@ export function scheduleToPeriods(schedule: RoomScheduleDay[]): RoomPeriodDraft[
   return periods;
 }
 
+export function clockToMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})/.exec(value.trim());
+  if (!match) return null;
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour === 24 && minute === 0) return 24 * 60;
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+// A weekday with null or empty hours stays available at any time. A listed
+// window must contain the whole meeting, and a meeting may end exactly at close.
+export function meetingFitsRoomSchedule(
+  schedule: RoomScheduleDay[] | null | undefined,
+  dayOfWeek: number,
+  meetStartTime: string,
+  meetEndTime: string,
+): boolean {
+  const day = schedule?.find((entry) => entry.day === dayOfWeek);
+  if (!day) return false;
+  if (!day.hours?.length) return true;
+
+  const start = clockToMinutes(meetStartTime);
+  const end = clockToMinutes(meetEndTime);
+  if (start === null || end === null || end <= start) return false;
+
+  return day.hours.some((window) => {
+    const opens = clockToMinutes(window.start);
+    const closes = clockToMinutes(window.end);
+    if (opens === null || closes === null) return false;
+    return start >= opens && end <= closes;
+  });
+}
+
 export function formatRoomHours(hours: RoomTimeWindow[] | null) {
   if (!hours?.length) return "Any time";
   return [...hours]

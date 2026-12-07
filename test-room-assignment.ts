@@ -59,10 +59,12 @@ function makeGroup(
   dayOfWeek: number,
   meetStartTime: string,
   preference: "in_person" | "online" = "in_person",
+  meetEndTime?: string,
 ): RoomAssignmentCandidate {
   return {
     dayOfWeek,
     meetStartTime,
+    meetEndTime,
     preference,
   };
 }
@@ -155,6 +157,69 @@ test("override assigns overflow groups to existing rooms and marks them overbook
     result.assignments.filter((assignment) => assignment.overbooked).length === 1,
     "Expected one overbooked room assignment",
   );
+});
+
+test("assigns a meeting that ends exactly when the room closes", () => {
+  const result = assignRoomsToGroups(
+    [makeGroup(0, "16:00:00", "in_person", "17:00:00")],
+    [
+      {
+        id: 3,
+        building: "Scott",
+        roomNumber: "201",
+        groupCapacity: 1,
+        availableDays: [0],
+        schedule: [{ day: 0, hours: [{ start: "09:00", end: "17:00" }] }],
+      },
+    ],
+  );
+
+  assert(result.assignments[0]?.roomId === 3, "Expected the room that closes at 5 PM");
+  assert(result.overflow.length === 0, "Expected no overflow");
+});
+
+test("skips a room when the meeting runs past closing", () => {
+  const result = assignRoomsToGroups(
+    [makeGroup(0, "16:00:00", "in_person", "18:00:00")],
+    [
+      {
+        id: 3,
+        building: "Scott",
+        roomNumber: "201",
+        groupCapacity: 2,
+        availableDays: [0],
+        schedule: [{ day: 0, hours: [{ start: "09:00", end: "17:00" }] }],
+      },
+      {
+        id: 4,
+        building: "Scott",
+        roomNumber: "202",
+        groupCapacity: 1,
+        availableDays: [0],
+        schedule: [{ day: 0, hours: [{ start: "08:00", end: "20:00" }] }],
+      },
+    ],
+  );
+
+  assert(result.assignments[0]?.roomId === 4, "Expected the later-closing room");
+});
+
+test("treats a weekday with no listed hours as open all day", () => {
+  const result = assignRoomsToGroups(
+    [makeGroup(0, "19:00:00", "in_person", "20:00:00")],
+    [
+      {
+        id: 5,
+        building: "Scott",
+        roomNumber: "301",
+        groupCapacity: 1,
+        availableDays: [0],
+        schedule: [{ day: 0, hours: null }],
+      },
+    ],
+  );
+
+  assert(result.assignments[0]?.roomId === 5, "Expected the all-day room");
 });
 
 console.log("\n========================================");

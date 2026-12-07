@@ -1,4 +1,4 @@
-import type { RoomScheduleDay } from "./room-schedule";
+import { meetingFitsRoomSchedule, type RoomScheduleDay } from "./room-schedule";
 
 export const DEFAULT_ROOM_GROUP_CAPACITY = 4;
 
@@ -22,7 +22,21 @@ export type RoomAssignmentCandidate = {
   preference: "in_person" | "online";
   dayOfWeek: number;
   meetStartTime: string;
+  meetEndTime?: string;
 };
+
+export function roomCoversMeeting(
+  room: Pick<RoomInventory, "availableDays" | "schedule">,
+  dayOfWeek: number,
+  meetStartTime: string,
+  meetEndTime: string,
+): boolean {
+  if (room.schedule) {
+    return meetingFitsRoomSchedule(room.schedule, dayOfWeek, meetStartTime, meetEndTime);
+  }
+
+  return room.availableDays.includes(dayOfWeek);
+}
 
 export type RoomOverflow = {
   dayOfWeek: number;
@@ -49,6 +63,12 @@ function getEffectiveCapacity(groupCapacity: number | null) {
   }
 
   return groupCapacity as number;
+}
+
+function oneHourAfter(meetStartTime: string) {
+  const hour = Number.parseInt(meetStartTime.slice(0, 2), 10);
+  if (!Number.isInteger(hour)) return meetStartTime;
+  return `${String((hour + 1) % 24).padStart(2, "0")}${meetStartTime.slice(2)}`;
 }
 
 function getBucketKey(dayOfWeek: number, meetStartTime: string) {
@@ -94,8 +114,10 @@ export function assignRoomsToGroups(
   for (const [bucketKey, groupIndexes] of groupsByBucket.entries()) {
     const [dayString, meetStartTime] = bucketKey.split("|");
     const dayOfWeek = Number(dayString);
+    const sampleGroup = groups[groupIndexes[0]];
+    const meetEndTime = sampleGroup.meetEndTime ?? oneHourAfter(meetStartTime);
     const eligibleRooms = rooms
-      .filter((room) => room.availableDays.includes(dayOfWeek))
+      .filter((room) => roomCoversMeeting(room, dayOfWeek, meetStartTime, meetEndTime))
       .map((room) => ({
         roomId: room.id,
         remainingCapacity: Math.max(
