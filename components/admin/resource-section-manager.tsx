@@ -42,6 +42,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import {
+  announceFieldErrors,
+  FieldError,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
+import { taskLinkError } from "@/lib/admin-field-validation";
 import { toast } from "sonner";
 
 type Task = {
@@ -99,6 +105,14 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
   const [createSectionTitle, setCreateSectionTitle] = useState("");
   const [createSectionDescription, setCreateSectionDescription] = useState("");
   const [createSectionOrder, setCreateSectionOrder] = useState("");
+  const [sectionTitleError, setSectionTitleError] = useState<string>();
+  const [taskErrors, setTaskErrors] = useState<{
+    section?: string;
+    title?: string;
+    link?: string;
+  }>({});
+  const [editTaskSectionError, setEditTaskSectionError] = useState<string>();
+  const [editTaskLinkError, setEditTaskLinkError] = useState<string>();
 
   const [createTaskSectionId, setCreateTaskSectionId] = useState("");
   const [createTaskTitle, setCreateTaskTitle] = useState("");
@@ -137,6 +151,7 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
     setCreateSectionTitle("");
     setCreateSectionDescription("");
     setCreateSectionOrder("");
+    setSectionTitleError(undefined);
     setShowCreateSectionForm(false);
   };
 
@@ -146,6 +161,7 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
     setCreateTaskDescription("");
     setCreateTaskLink("");
     setCreateTaskOrder("");
+    setTaskErrors({});
     setShowCreateTaskForm(false);
   };
 
@@ -166,9 +182,11 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
   const beginEditTask = (task: Task) => {
     setEditingTaskId(task.id);
     setEditTaskSectionId(String(task.section_id));
+    setEditTaskSectionError(undefined);
     setEditTaskTitle(task.title);
     setEditTaskDescription(task.description ?? "");
     setEditTaskLink(task.link ?? "");
+    setEditTaskLinkError(undefined);
     setEditTaskOrder(task.order != null ? String(task.order) : "");
   };
 
@@ -178,11 +196,20 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
     setEditTaskTitle("");
     setEditTaskDescription("");
     setEditTaskLink("");
+    setEditTaskLinkError(undefined);
     setEditTaskOrder("");
   };
 
   const handleCreateSection = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    const titleError = createSectionTitle.trim()
+      ? undefined
+      : "Title is required.";
+    setSectionTitleError(titleError);
+    if (announceFieldErrors([{ id: "section-title", message: titleError }])) {
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -261,8 +288,22 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
     event.preventDefault();
 
     const parsedSectionId = Number.parseInt(createTaskSectionId, 10);
-    if (!Number.isInteger(parsedSectionId) || parsedSectionId <= 0) {
-      toast.error("Select a section before creating a task.");
+    const nextTaskErrors = {
+      section:
+        Number.isInteger(parsedSectionId) && parsedSectionId > 0
+          ? undefined
+          : "Select a section before creating a task.",
+      title: createTaskTitle.trim() ? undefined : "Title is required.",
+      link: taskLinkError(createTaskLink),
+    };
+    setTaskErrors(nextTaskErrors);
+    if (
+      announceFieldErrors([
+        { id: "task-section", message: nextTaskErrors.section },
+        { id: "task-title", message: nextTaskErrors.title },
+        { id: "task-link", message: nextTaskErrors.link },
+      ])
+    ) {
       return;
     }
 
@@ -289,8 +330,19 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
 
   const handleUpdateTask = (taskId: number) => {
     const parsedSectionId = Number.parseInt(editTaskSectionId, 10);
-    if (!Number.isInteger(parsedSectionId) || parsedSectionId <= 0) {
-      toast.error("Select a section before saving a task.");
+    const sectionError =
+      Number.isInteger(parsedSectionId) && parsedSectionId > 0
+        ? undefined
+        : "Select a section before saving a task.";
+    const linkError = taskLinkError(editTaskLink);
+    setEditTaskSectionError(sectionError);
+    setEditTaskLinkError(linkError);
+    if (
+      announceFieldErrors([
+        { id: "edit-task-section", message: sectionError },
+        { id: "edit-task-link", message: linkError },
+      ])
+    ) {
       return;
     }
 
@@ -367,7 +419,7 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
               <CardDescription>Add a section to this resource.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleCreateSection} className="space-y-4">
+              <form noValidate onSubmit={handleCreateSection} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-[6rem_1fr_1fr]">
                   <div className="grid gap-2">
                     <Label htmlFor="section-order">
@@ -391,11 +443,15 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                     <Input
                       id="section-title"
                       value={createSectionTitle}
-                      onChange={(e) => setCreateSectionTitle(e.target.value)}
                       placeholder="e.g. Study materials"
-                      required
                       disabled={isPending}
+                      {...invalidFieldProps("section-title-error", sectionTitleError)}
+                      onChange={(e) => {
+                        setSectionTitleError(undefined);
+                        setCreateSectionTitle(e.target.value);
+                      }}
                     />
+                    <FieldError id="section-title-error" message={sectionTitleError} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="section-description">
@@ -634,16 +690,20 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleCreateTask} className="space-y-4">
+              <form noValidate onSubmit={handleCreateTask} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-[12rem_6rem_1fr_1fr_1fr]">
                   <div className="grid gap-2">
                     <Label htmlFor="task-section">Section</Label>
                     <select
                       id="task-section"
                       value={createTaskSectionId}
-                      onChange={(e) => setCreateTaskSectionId(e.target.value)}
                       disabled={isPending}
                       className="h-9 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      {...invalidFieldProps("task-section-error", taskErrors.section)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, section: undefined }));
+                        setCreateTaskSectionId(e.target.value);
+                      }}
                     >
                       {sections.map((section) => (
                         <option key={section.id} value={section.id}>
@@ -651,6 +711,7 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                         </option>
                       ))}
                     </select>
+                    <FieldError id="task-section-error" message={taskErrors.section} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="task-order">
@@ -674,11 +735,15 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                     <Input
                       id="task-title"
                       value={createTaskTitle}
-                      onChange={(e) => setCreateTaskTitle(e.target.value)}
                       placeholder="e.g. Review slides"
-                      required
                       disabled={isPending}
+                      {...invalidFieldProps("task-title-error", taskErrors.title)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, title: undefined }));
+                        setCreateTaskTitle(e.target.value);
+                      }}
                     />
+                    <FieldError id="task-title-error" message={taskErrors.title} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="task-description">
@@ -708,10 +773,15 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                       id="task-link"
                       type="url"
                       value={createTaskLink}
-                      onChange={(e) => setCreateTaskLink(e.target.value)}
                       placeholder="https://..."
                       disabled={isPending}
+                      {...invalidFieldProps("task-link-error", taskErrors.link)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, link: undefined }));
+                        setCreateTaskLink(e.target.value);
+                      }}
                     />
+                    <FieldError id="task-link-error" message={taskErrors.link} />
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -778,13 +848,21 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                     return (
                       <TableRow key={task.id} className="bg-muted/40">
                         <TableCell className="px-4 align-top">
+                          <div className="grid gap-1">
                           <select
+                            id="edit-task-section"
+                            aria-label="Section"
                             value={editTaskSectionId}
-                            onChange={(e) =>
-                              setEditTaskSectionId(e.target.value)
-                            }
                             disabled={isPending}
                             className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            {...invalidFieldProps(
+                              "edit-task-section-error",
+                              editTaskSectionError,
+                            )}
+                            onChange={(e) => {
+                              setEditTaskSectionError(undefined);
+                              setEditTaskSectionId(e.target.value);
+                            }}
                           >
                             {sections.map((section) => (
                               <option key={section.id} value={section.id}>
@@ -792,6 +870,11 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                               </option>
                             ))}
                           </select>
+                          <FieldError
+                            id="edit-task-section-error"
+                            message={editTaskSectionError}
+                          />
+                          </div>
                         </TableCell>
                         <TableCell className="px-4 align-top">
                           <Input
@@ -824,13 +907,29 @@ export function SectionManager({ resourceId, sections: sectionsProp }: SectionMa
                           />
                         </TableCell>
                         <TableCell className="px-4 align-top">
-                          <Input
-                            value={editTaskLink}
-                            onChange={(e) => setEditTaskLink(e.target.value)}
-                            disabled={isPending}
-                            placeholder="https://..."
-                            className="h-8"
-                          />
+                          <div className="grid gap-1">
+                            <Input
+                              id="edit-task-link"
+                              type="url"
+                              aria-label="Link"
+                              value={editTaskLink}
+                              disabled={isPending}
+                              placeholder="https://..."
+                              className="h-8"
+                              {...invalidFieldProps(
+                                "edit-task-link-error",
+                                editTaskLinkError,
+                              )}
+                              onChange={(e) => {
+                                setEditTaskLinkError(undefined);
+                                setEditTaskLink(e.target.value);
+                              }}
+                            />
+                            <FieldError
+                              id="edit-task-link-error"
+                              message={editTaskLinkError}
+                            />
+                          </div>
                         </TableCell>
                         <TableCell className="px-4 text-right align-top">
                           <div className="flex justify-end gap-1">

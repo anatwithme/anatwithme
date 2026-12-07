@@ -64,6 +64,17 @@ export function validateRoomPeriods(periods: RoomPeriodDraft[]) {
   return errors;
 }
 
+// Focus the first control that explains a period error. A blank end time is
+// not the start field.
+export function firstInvalidPeriodFieldId(period: RoomPeriodDraft) {
+  const prefix = `period-${period.key}`;
+  if (period.days.length === 0) return `${prefix}-day-0`;
+  if (!period.anyTime && !TIME_PATTERN.test(period.start)) return `${prefix}-start`;
+  if (!period.anyTime && !END_TIME_PATTERN.test(period.end)) return `${prefix}-end`;
+  if (!period.anyTime && period.end <= period.start) return `${prefix}-end`;
+  return `${prefix}-start`;
+}
+
 export function periodsToSchedule(periods: RoomPeriodDraft[]): RoomScheduleDay[] {
   const byDay = new Map<number, RoomTimeWindow[] | null>();
   for (const period of periods) {

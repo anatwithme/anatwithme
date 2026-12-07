@@ -7,10 +7,12 @@ import {
   formatRoomHours,
   periodsToSchedule,
   scheduleToPeriods,
+  firstInvalidPeriodFieldId,
   validateRoomPeriods,
   type RoomPeriodDraft,
   type RoomScheduleDay,
 } from "@/lib/room-schedule";
+import { roomCapacityError } from "@/lib/admin-field-validation";
 import {
   createRoom,
   deleteRoom,
@@ -34,6 +36,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  announceFieldErrors,
+  FieldError,
+  focusField,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -69,6 +77,33 @@ type RoomFormState = {
   periods: RoomPeriodDraft[];
 };
 
+type RoomFieldErrors = {
+  building?: string;
+  roomNumber?: string;
+  groupCapacity?: string;
+};
+
+function roomFieldErrors(form: RoomFormState): RoomFieldErrors {
+  return {
+    building: form.building.trim() ? undefined : "Building is required.",
+    roomNumber: form.roomNumber.trim() ? undefined : "Room number is required.",
+    groupCapacity: roomCapacityError(form.groupCapacity),
+  };
+}
+
+function roomServerField(message: string) {
+  if (message === "Building is required.") {
+    return { key: "building" as const, id: "room-building" };
+  }
+  if (message === "Room number is required.") {
+    return { key: "roomNumber" as const, id: "room-number" };
+  }
+  if (message === "Group capacity must be a positive whole number.") {
+    return { key: "groupCapacity" as const, id: "room-capacity" };
+  }
+  return null;
+}
+
 let periodCounter = 0;
 
 function createPeriod(overrides: Partial<RoomPeriodDraft> = {}): RoomPeriodDraft {
@@ -100,6 +135,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
   const [editingRoomId, setEditingRoomId] = useState<number | null>(null);
   const [deletingRoomId, setDeletingRoomId] = useState<number | null>(null);
   const [showPeriodErrors, setShowPeriodErrors] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<RoomFieldErrors>({});
 
   const periodErrors = useMemo(
     () => validateRoomPeriods(form.periods),
@@ -124,6 +160,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
     setForm(getDefaultFormState());
     setEditingRoomId(null);
     setShowPeriodErrors(false);
+    setFieldErrors({});
   }
 
   function updatePeriod(key: string, changes: Partial<RoomPeriodDraft>) {
@@ -166,14 +203,42 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
       periods: scheduleToPeriods(room.room_day),
     });
     setShowPeriodErrors(false);
+    setFieldErrors({});
+  }
+
+  function clearFieldError(key: keyof RoomFieldErrors) {
+    setFieldErrors((current) =>
+      current[key] ? { ...current, [key]: undefined } : current,
+    );
+  }
+
+  function focusFirstPeriodError() {
+    const period = form.periods.find((item) => periodErrors[item.key]?.length);
+    if (!period) return;
+    focusField(firstInvalidPeriodFieldId(period));
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (Object.keys(periodErrors).length > 0) {
-      setShowPeriodErrors(true);
+    const nextErrors = roomFieldErrors(form);
+    const periodProblem = Object.keys(periodErrors).length > 0;
+    setFieldErrors(nextErrors);
+    setShowPeriodErrors(periodProblem);
+
+    if (
+      announceFieldErrors([
+        { id: "room-building", message: nextErrors.building },
+        { id: "room-number", message: nextErrors.roomNumber },
+        { id: "room-capacity", message: nextErrors.groupCapacity },
+      ])
+    ) {
+      return;
+    }
+
+    if (periodProblem) {
       toast.error("Fix the highlighted availability periods before saving.");
+      focusFirstPeriodError();
       return;
     }
 
@@ -191,6 +256,11 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
           : await updateRoom(editingRoomId, payload);
 
       if ("error" in result) {
+        const field = roomServerField(result.error);
+        if (field) {
+          setFieldErrors({ [field.key]: result.error });
+          focusField(field.id);
+        }
         toast.error(result.error);
         return;
       }
@@ -242,7 +312,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="grid gap-2">
                 <Label htmlFor="room-building">Building</Label>
@@ -250,13 +320,16 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                   id="room-building"
                   value={form.building}
                   disabled={isPending}
-                  onChange={(event) =>
+                  {...invalidFieldProps("room-building-error", fieldErrors.building)}
+                  onChange={(event) => {
+                    clearFieldError("building");
                     setForm((current) => ({
                       ...current,
                       building: event.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                 />
+                <FieldError id="room-building-error" message={fieldErrors.building} />
               </div>
 
               <div className="grid gap-2">
@@ -265,13 +338,16 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                   id="room-number"
                   value={form.roomNumber}
                   disabled={isPending}
-                  onChange={(event) =>
+                  {...invalidFieldProps("room-number-error", fieldErrors.roomNumber)}
+                  onChange={(event) => {
+                    clearFieldError("roomNumber");
                     setForm((current) => ({
                       ...current,
                       roomNumber: event.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                 />
+                <FieldError id="room-number-error" message={fieldErrors.roomNumber} />
               </div>
 
               <div className="grid gap-2">
@@ -282,12 +358,21 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                   min={1}
                   value={form.groupCapacity}
                   disabled={isPending}
-                  onChange={(event) =>
+                  {...invalidFieldProps(
+                    "room-capacity-error",
+                    fieldErrors.groupCapacity,
+                  )}
+                  onChange={(event) => {
+                    clearFieldError("groupCapacity");
                     setForm((current) => ({
                       ...current,
                       groupCapacity: event.target.value,
-                    }))
-                  }
+                    }));
+                  }}
+                />
+                <FieldError
+                  id="room-capacity-error"
+                  message={fieldErrors.groupCapacity}
                 />
               </div>
             </div>
@@ -346,7 +431,12 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                           type="time"
                           value={period.start}
                           disabled={period.anyTime}
-                          aria-invalid={errors.length > 0}
+                          aria-invalid={errors.includes("Enter a valid start time.")}
+                          aria-describedby={
+                            errors.includes("Enter a valid start time.")
+                              ? errorId
+                              : undefined
+                          }
                           onChange={(event) =>
                             updatePeriod(period.key, { start: event.target.value })
                           }
@@ -361,7 +451,20 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                           type="time"
                           value={period.end === MIDNIGHT ? "" : period.end}
                           disabled={period.anyTime || period.end === MIDNIGHT}
-                          aria-invalid={errors.length > 0}
+                          aria-invalid={errors.some(
+                            (message) =>
+                              message === "Enter a valid end time." ||
+                              message === "End time must be later than the start time.",
+                          )}
+                          aria-describedby={
+                            errors.some(
+                              (message) =>
+                                message === "Enter a valid end time." ||
+                                message === "End time must be later than the start time.",
+                            )
+                              ? errorId
+                              : undefined
+                          }
                           onChange={(event) =>
                             updatePeriod(period.key, { end: event.target.value })
                           }

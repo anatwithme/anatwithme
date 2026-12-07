@@ -22,6 +22,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  announceFieldErrors,
+  FieldError,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
 import { toast } from "sonner";
 
 type Exam = {
@@ -55,11 +60,30 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
+  const [createErrors, setCreateErrors] = useState<{
+    title?: string;
+    start?: string;
+    end?: string;
+  }>({});
+  const [editErrors, setEditErrors] = useState<{
+    title?: string;
+    start?: string;
+    end?: string;
+  }>({});
+
+  function examFieldErrors(title: string, start: string, end: string) {
+    return {
+      title: title.trim() ? undefined : "Title is required.",
+      start: start ? undefined : "Exam start is required.",
+      end: end ? undefined : "Exam end is required.",
+    };
+  }
 
   const resetCreateForm = () => {
     setCreateTitle("");
     setCreateStart("");
     setCreateEnd("");
+    setCreateErrors({});
     setShowCreateForm(false);
   };
 
@@ -68,6 +92,7 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
     setEditTitle(exam.title);
     setEditStart(exam.exam_start);
     setEditEnd(exam.exam_end);
+    setEditErrors({});
   };
   
   const cancelEditing = () => {
@@ -75,13 +100,21 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
     setEditTitle("");
     setEditStart("");
     setEditEnd("");
+    setEditErrors({});
   };
   
   const handleUpdateExam = () => {
     if (!editingId) return;
-  
-    if (!editTitle.trim() || !editStart || !editEnd) {
-      toast.error("Title and date are required.");
+
+    const nextErrors = examFieldErrors(editTitle, editStart, editEnd);
+    setEditErrors(nextErrors);
+    if (
+      announceFieldErrors([
+        { id: "edit-exam-title", message: nextErrors.title },
+        { id: "edit-exam-start", message: nextErrors.start },
+        { id: "edit-exam-end", message: nextErrors.end },
+      ])
+    ) {
       return;
     }
   
@@ -102,8 +135,15 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
   const handleCreateExam = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!createTitle.trim() || !createStart || !createEnd) {
-      toast.error("Title and date are required.");
+    const nextErrors = examFieldErrors(createTitle, createStart, createEnd);
+    setCreateErrors(nextErrors);
+    if (
+      announceFieldErrors([
+        { id: "exam-title", message: nextErrors.title },
+        { id: "exam-start", message: nextErrors.start },
+        { id: "exam-end", message: nextErrors.end },
+      ])
+    ) {
       return;
     }
 
@@ -150,18 +190,22 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateExam} className="space-y-4">
+            <form noValidate onSubmit={handleCreateExam} className="space-y-4">
               <div className="grid items-start gap-4 lg:grid-cols-[16rem_11rem_11rem]">
                 <div className="grid gap-2">
                   <Label htmlFor="exam-title">Title</Label>
                   <Input
                     id="exam-title"
                     value={createTitle}
-                    onChange={(e) => setCreateTitle(e.target.value)}
                     placeholder="e.g. Exam 1"
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("exam-title-error", createErrors.title)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, title: undefined }));
+                      setCreateTitle(e.target.value);
+                    }}
                   />
+                  <FieldError id="exam-title-error" message={createErrors.title} />
                 </div>
             <div className="grid gap-2">
                 <Label htmlFor="exam-start">Exam start</Label>
@@ -169,10 +213,14 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
                     id="exam-start"
                     type="date"
                     value={createStart}
-                    onChange={(e) => setCreateStart(e.target.value)}
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("exam-start-error", createErrors.start)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, start: undefined }));
+                      setCreateStart(e.target.value);
+                    }}
                 />
+                <FieldError id="exam-start-error" message={createErrors.start} />
                 </div>
                     <div className="grid gap-2">
                     <Label htmlFor="exam-end">Exam end</Label>
@@ -180,10 +228,14 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
                         id="exam-end"
                         type="date"
                         value={createEnd}
-                        onChange={(e) => setCreateEnd(e.target.value)}
-                        required
                         disabled={isPending}
+                        {...invalidFieldProps("exam-end-error", createErrors.end)}
+                        onChange={(e) => {
+                          setCreateErrors((current) => ({ ...current, end: undefined }));
+                          setCreateEnd(e.target.value);
+                        }}
                     />
+                    <FieldError id="exam-end-error" message={createErrors.end} />
                     </div>
                 </div>
               <div className="flex gap-2">
@@ -244,33 +296,57 @@ export function ExamManager({ exams }: { exams: Exam[] }) {
                     return (
                       <TableRow key={exam.id} className="bg-muted/40">
                         <TableCell className="px-4">
+                          <div className="grid gap-1">
                           <Input
+                            id="edit-exam-title"
                             aria-label="Exam title"
                             value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
                             className="h-7 text-sm"
                             disabled={isPending}
                             autoFocus
+                            {...invalidFieldProps("edit-exam-title-error", editErrors.title)}
+                            onChange={(e) => {
+                              setEditErrors((current) => ({ ...current, title: undefined }));
+                              setEditTitle(e.target.value);
+                            }}
                           />
+                          <FieldError id="edit-exam-title-error" message={editErrors.title} />
+                          </div>
                         </TableCell>
                         <TableCell className="px-4">
                           <div className="flex gap-2">
+                            <div className="grid gap-1">
                             <Input
+                              id="edit-exam-start"
                               aria-label="Exam start date"
                               type="date"
                               value={editStart}
-                              onChange={(e) => setEditStart(e.target.value)}
                               className="h-7 text-sm"
                               disabled={isPending}
+                              {...invalidFieldProps("edit-exam-start-error", editErrors.start)}
+                              onChange={(e) => {
+                                setEditErrors((current) => ({ ...current, start: undefined }));
+                                setEditStart(e.target.value);
+                              }}
                             />
+                            <FieldError id="edit-exam-start-error" message={editErrors.start} />
+                            </div>
+                            <div className="grid gap-1">
                             <Input
+                              id="edit-exam-end"
                               aria-label="Exam end date"
                               type="date"
                               value={editEnd}
-                              onChange={(e) => setEditEnd(e.target.value)}
                               className="h-7 text-sm"
                               disabled={isPending}
+                              {...invalidFieldProps("edit-exam-end-error", editErrors.end)}
+                              onChange={(e) => {
+                                setEditErrors((current) => ({ ...current, end: undefined }));
+                                setEditEnd(e.target.value);
+                              }}
                             />
+                            <FieldError id="edit-exam-end-error" message={editErrors.end} />
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell className="px-4 text-right">
