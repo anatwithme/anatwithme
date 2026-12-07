@@ -47,6 +47,9 @@ const DAY_LABELS = [
 
 const DEFAULT_GROUP_CAPACITY = 4;
 
+// Stored end time for midnight; a time input cannot display 24:00.
+const MIDNIGHT = "24:00";
+
 type RoomDay = RoomScheduleDay & {
   id: number;
 };
@@ -85,7 +88,8 @@ function getDefaultFormState(): RoomFormState {
     building: "",
     roomNumber: "",
     groupCapacity: String(DEFAULT_GROUP_CAPACITY),
-    periods: [createPeriod()],
+    // Fixed key so server and browser render the same ids for the first period.
+    periods: [createPeriod({ key: "new-0" })],
   };
 }
 
@@ -355,14 +359,31 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                         <Input
                           id={`period-${period.key}-end`}
                           type="time"
-                          value={period.end}
-                          disabled={period.anyTime}
+                          value={period.end === MIDNIGHT ? "" : period.end}
+                          disabled={period.anyTime || period.end === MIDNIGHT}
                           aria-invalid={errors.length > 0}
                           onChange={(event) =>
                             updatePeriod(period.key, { end: event.target.value })
                           }
                         />
                       </div>
+                      <label
+                        htmlFor={`period-${period.key}-midnight`}
+                        className="flex items-center gap-1.5 pb-2 text-sm"
+                      >
+                        <input
+                          id={`period-${period.key}-midnight`}
+                          type="checkbox"
+                          checked={period.end === MIDNIGHT}
+                          disabled={period.anyTime}
+                          onChange={(event) =>
+                            updatePeriod(period.key, {
+                              end: event.target.checked ? MIDNIGHT : "",
+                            })
+                          }
+                        />
+                        Ends at midnight
+                      </label>
                       <label
                         htmlFor={`period-${period.key}-any-time`}
                         className="flex items-center gap-1.5 pb-2 text-sm"

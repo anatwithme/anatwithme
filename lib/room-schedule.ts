@@ -14,6 +14,8 @@ export type RoomPeriodDraft = {
 };
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+// An end time may also be 24:00, the stored form of midnight at the end of the day.
+const END_TIME_PATTERN = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 
 // Returns error messages by period key; an empty object means the drafts are valid.
 export function validateRoomPeriods(periods: RoomPeriodDraft[]) {
@@ -30,7 +32,7 @@ export function validateRoomPeriods(periods: RoomPeriodDraft[]) {
     }
 
     const startValid = TIME_PATTERN.test(period.start);
-    const endValid = TIME_PATTERN.test(period.end);
+    const endValid = END_TIME_PATTERN.test(period.end);
     if (!period.anyTime && !startValid) addError(period.key, "Enter a valid start time.");
     if (!period.anyTime && !endValid) addError(period.key, "Enter a valid end time.");
     if (!period.anyTime && startValid && endValid && period.end <= period.start) {
@@ -47,7 +49,7 @@ export function validateRoomPeriods(periods: RoomPeriodDraft[]) {
         (startValid &&
           endValid &&
           TIME_PATTERN.test(other.start) &&
-          TIME_PATTERN.test(other.end) &&
+          END_TIME_PATTERN.test(other.end) &&
           period.start < other.end &&
           other.start < period.end);
       if (conflict) {
