@@ -21,6 +21,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { invalidSlotIndicesForPreference } from "@/lib/scheduling-window";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -86,9 +88,11 @@ function getInitials(name: string | null, fallbackEmail: string) {
 export default function ProfileForm({
   profile,
   showCompletionNotice = false,
+  availabilitySlotIndices = [],
 }: {
   profile: Profile;
   showCompletionNotice?: boolean;
+  availabilitySlotIndices?: number[];
 }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -104,7 +108,87 @@ export default function ProfileForm({
   );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
+  // The grid saves changes directly, so reload availability whenever the form
+  // is shown again (including Back/forward restores) instead of trusting the
+  // server-rendered snapshot.
+  const [slotIndices, setSlotIndices] = useState(availabilitySlotIndices);
+  const draftKey = `profile-draft:${profile.user_id}`;
+
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+
+    async function reloadAvailability() {
+      const { data, error } = await supabase
+        .from("availability")
+        .select("time_slot(slot_index)")
+        .eq("user_id", profile.user_id);
+      if (cancelled || error) return;
+
+      setSlotIndices(
+        (data ?? []).flatMap((row) => {
+          const slot = row.time_slot as unknown as { slot_index: number } | null;
+          return slot ? [slot.slot_index] : [];
+        }),
+      );
+    }
+
+    function onVisible() {
+      if (document.visibilityState === "visible") void reloadAvailability();
+    }
+
+    void reloadAvailability();
+    window.addEventListener("pageshow", reloadAvailability);
+    window.addEventListener("focus", reloadAvailability);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", reloadAvailability);
+      window.removeEventListener("focus", reloadAvailability);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [profile.user_id]);
+
+  // Restore unsaved edits saved before leaving to correct availability.
+  useEffect(() => {
+    const raw = sessionStorage.getItem(draftKey);
+    if (!raw) return;
+    sessionStorage.removeItem(draftKey);
+
+    // Applied in a microtask because the draft only exists in the browser.
+    queueMicrotask(() => {
+      try {
+        const draft = JSON.parse(raw);
+        setStudyMode(draft.studyMode);
+        setPreference(draft.preference);
+        setGroupStudyAgreementAccepted(draft.groupStudyAgreementAccepted);
+        setFullName(draft.fullName);
+        setBio(draft.bio);
+        setPhoneDisplay(draft.phoneDisplay);
+      } catch {
+        // Ignore an unreadable draft.
+      }
+    });
+  }, [draftKey]);
+
+  function saveDraft() {
+    sessionStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        studyMode,
+        preference,
+        groupStudyAgreementAccepted,
+        fullName,
+        bio,
+        phoneDisplay,
+      }),
+    );
+  }
+
   const isIndependent = studyMode === "independent";
+  const invalidAvailabilityCount = isIndependent
+    ? 0
+    : invalidSlotIndicesForPreference(slotIndices, preference).length;
   const isLockedToGroup = profile.hasAssignedGroup;
 
   const previewUrl = useMemo(
@@ -140,6 +224,11 @@ export default function ProfileForm({
 
     if (studyMode === "group" && !groupStudyAgreementAccepted) {
       toast.error("You must accept the group study agreement to join a group.");
+      return;
+    }
+
+    if (invalidAvailabilityCount > 0) {
+      toast.error("Update or remove your invalid availability before saving.");
       return;
     }
 
@@ -407,6 +496,42 @@ export default function ProfileForm({
                     />
                   ))}
                 </div>
+                {invalidAvailabilityCount > 0 ? (
+                  <div role="alert">
+                    <StatusCallout tone="warning">
+                      {invalidAvailabilityCount} of your saved availability
+                      {invalidAvailabilityCount === 1
+                        ? " time is"
+                        : " times are"}{" "}
+                      outside the allowed range for this meeting preference
+                      (Monday to Friday, 7:00 AM to 7:00 PM). Update or remove
+                      {invalidAvailabilityCount === 1 ? " it" : " them"} on the{" "}
+                      <Link
+                        href={`/student/availability?preference=${preference}&studyMode=${studyMode}`}
+                        onClick={(event) => {
+                          if (
+                            event.ctrlKey ||
+                            event.metaKey ||
+                            event.shiftKey ||
+                            event.altKey
+                          ) return;
+                          saveDraft();
+                        }}
+                        className="font-medium underline"
+                      >
+                        Availability page
+                      </Link>
+                      , then come back to save. Your selections have not been
+                      changed.
+                      {selectedFile ? (
+                        <>
+                          {" "}Your pending profile photo is not preserved when
+                          you leave this page; select it again when you return.
+                        </>
+                      ) : null}
+                    </StatusCallout>
+                  </div>
+                ) : null}
               </div>
 
               <div className="rounded-lg border bg-muted/20 p-4">
@@ -466,7 +591,11 @@ export default function ProfileForm({
           <span className="mr-auto hidden text-xs text-muted-foreground sm:inline">
             Changes only save when you click save.
           </span>
-          <Button type="submit" disabled={isPending} size="sm">
+          <Button
+            type="submit"
+            disabled={isPending || invalidAvailabilityCount > 0}
+            size="sm"
+          >
             {isPending ? "Saving..." : "Save changes"}
           </Button>
         </div>

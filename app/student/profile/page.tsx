@@ -32,6 +32,16 @@ export default async function ProfilePage({
     .eq("user_id", user.id)
     .maybeSingle();
 
+  const { data: savedAvailability } = await supabase
+    .from("availability")
+    .select("time_slot(slot_index)")
+    .eq("user_id", user.id);
+
+  const availabilitySlotIndices = (savedAvailability ?? []).flatMap((row) => {
+    const slot = row.time_slot as unknown as { slot_index: number } | null;
+    return slot ? [slot.slot_index] : [];
+  });
+
   const profileData = profile ?? {
     user_id: user.id,
     full_name: null,
@@ -74,6 +84,7 @@ export default async function ProfilePage({
           hasAssignedGroup: (profileData.member_of?.length ?? 0) > 0,
         }}
         showCompletionNotice={showCompletionNotice}
+        availabilitySlotIndices={availabilitySlotIndices}
       />
     </div>
   );

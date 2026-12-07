@@ -18,8 +18,16 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import InstructionPopup from "@/components/student/instruction-popup";
 
-export default async function AvailabilityPage() {
+export default async function AvailabilityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    preference?: string | string[];
+    studyMode?: string | string[];
+  }>;
+}) {
   const supabase = await createClient();
+  const params = await searchParams;
 
   const {
     data: { user },
@@ -46,7 +54,13 @@ export default async function AvailabilityPage() {
     );
   }
 
-  if (profile.study_mode === "independent") {
+  // The profile form passes the pending group mode so an independent-study
+  // student can correct availability before switching to group study.
+  const requestedMode = Array.isArray(params.studyMode)
+    ? params.studyMode[0]
+    : params.studyMode;
+
+  if (profile.study_mode === "independent" && requestedMode !== "group") {
     return (
       <PageShell>
         <Card>
@@ -71,6 +85,16 @@ export default async function AvailabilityPage() {
       </PageShell>
     );
   }
+
+  // The profile form links here with the not-yet-saved preference so invalid
+  // times can be corrected before that preference is saved.
+  const requested = Array.isArray(params.preference)
+    ? params.preference[0]
+    : params.preference;
+  const meetingPreference =
+    requested === "in_person" || requested === "no_preference"
+      ? requested
+      : (profile.preference ?? "no_preference");
 
   const { data: timeSlots, error: slotsError } = await supabase
     .from("time_slot")
@@ -105,7 +129,7 @@ export default async function AvailabilityPage() {
         userId={user.id}
         timeSlots={timeSlots}
         savedSlotIds={savedSlotIds}
-        meetingPreference={profile.preference ?? "no_preference"}
+        meetingPreference={meetingPreference}
       />
       <InstructionPopup
         studentId={user.id}
