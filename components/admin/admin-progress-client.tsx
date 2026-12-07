@@ -260,11 +260,13 @@ export default function AdminProgressClient({
             style={{ cursor: "pointer" }}
             type="button"
             className="flex w-full items-start justify-between gap-4 text-left"
+            aria-expanded={isDangerOpen}
+            aria-controls="semester-rollover-panel"
             onClick={() => setIsDangerOpen((current) => !current)}
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-destructive">
-                <AlertTriangle className="size-4" />
+                <AlertTriangle className="size-4" aria-hidden="true" />
                 <CardTitle>Semester Rollover</CardTitle>
               </div>
               <CardDescription>
@@ -273,14 +275,17 @@ export default function AdminProgressClient({
               </CardDescription>
             </div>
             {isDangerOpen ? (
-              <ChevronUp className="mt-1 size-4 shrink-0 text-muted-foreground" />
+              <ChevronUp className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
-              <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground" />
+              <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             )}
           </button>
         </CardHeader>
-        {isDangerOpen ? (
-          <CardContent className="space-y-4">
+        <CardContent
+          id="semester-rollover-panel"
+          hidden={!isDangerOpen}
+          className="space-y-4"
+        >
             {rolloverResult ? (
               <RolloverResultBanner result={rolloverResult} />
             ) : null}
@@ -324,7 +329,6 @@ export default function AdminProgressClient({
               </Button>
             </div>
           </CardContent>
-        ) : null}
       </Card>
 
       <Dialog
