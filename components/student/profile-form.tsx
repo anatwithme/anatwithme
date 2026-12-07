@@ -508,7 +508,15 @@ export default function ProfileForm({
                       {invalidAvailabilityCount === 1 ? " it" : " them"} on the{" "}
                       <Link
                         href={`/student/availability?preference=${preference}&studyMode=${studyMode}`}
-                        onClick={saveDraft}
+                        onClick={(event) => {
+                          if (
+                            event.ctrlKey ||
+                            event.metaKey ||
+                            event.shiftKey ||
+                            event.altKey
+                          ) return;
+                          saveDraft();
+                        }}
                         className="font-medium underline"
                       >
                         Availability page
