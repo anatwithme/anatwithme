@@ -3,7 +3,14 @@
 import { FormEvent, useMemo, useState, useTransition } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { RoomScheduleDay } from "@/lib/room-schedule";
+import {
+  formatRoomHours,
+  periodsToSchedule,
+  scheduleToPeriods,
+  validateRoomPeriods,
+  type RoomPeriodDraft,
+  type RoomScheduleDay,
+} from "@/lib/room-schedule";
 import {
   createRoom,
   deleteRoom,
@@ -56,23 +63,30 @@ type RoomFormState = {
   building: string;
   roomNumber: string;
   groupCapacity: string;
-  days: number[];
+  periods: RoomPeriodDraft[];
 };
+
+let periodCounter = 0;
+
+function createPeriod(overrides: Partial<RoomPeriodDraft> = {}): RoomPeriodDraft {
+  periodCounter += 1;
+  return {
+    key: `new-${periodCounter}`,
+    days: [0, 1, 2, 3, 4],
+    start: "",
+    end: "",
+    anyTime: false,
+    ...overrides,
+  };
+}
 
 function getDefaultFormState(): RoomFormState {
   return {
     building: "",
     roomNumber: "",
     groupCapacity: String(DEFAULT_GROUP_CAPACITY),
-    days: [0, 1, 2, 3, 4],
+    periods: [createPeriod()],
   };
-}
-
-function getAvailableDays(room: Room) {
-  return [...room.room_day]
-    .map((entry) => entry.day)
-    .filter((day) => day >= 0 && day <= 4)
-    .sort((left, right) => left - right);
 }
 
 export function RoomManager({ rooms }: { rooms: Room[] }) {
@@ -81,7 +95,12 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
   const [form, setForm] = useState<RoomFormState>(() => getDefaultFormState());
   const [editingRoomId, setEditingRoomId] = useState<number | null>(null);
   const [deletingRoomId, setDeletingRoomId] = useState<number | null>(null);
+  const [showPeriodErrors, setShowPeriodErrors] = useState(false);
 
+  const periodErrors = useMemo(
+    () => validateRoomPeriods(form.periods),
+    [form.periods],
+  );
   const isEditing = editingRoomId !== null;
   const submitLabel = isEditing ? "Save room" : "Add room";
   const sortedRooms = useMemo(
@@ -100,14 +119,37 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
   function resetForm() {
     setForm(getDefaultFormState());
     setEditingRoomId(null);
+    setShowPeriodErrors(false);
   }
 
-  function toggleDay(day: number) {
+  function updatePeriod(key: string, changes: Partial<RoomPeriodDraft>) {
     setForm((current) => ({
       ...current,
-      days: current.days.includes(day)
-        ? current.days.filter((value) => value !== day)
-        : [...current.days, day].sort((left, right) => left - right),
+      periods: current.periods.map((period) =>
+        period.key === key ? { ...period, ...changes } : period,
+      ),
+    }));
+  }
+
+  function togglePeriodDay(period: RoomPeriodDraft, day: number) {
+    updatePeriod(period.key, {
+      days: period.days.includes(day)
+        ? period.days.filter((value) => value !== day)
+        : [...period.days, day].sort((left, right) => left - right),
+    });
+  }
+
+  function addPeriod() {
+    setForm((current) => ({
+      ...current,
+      periods: [...current.periods, createPeriod({ days: [] })],
+    }));
+  }
+
+  function removePeriod(key: string) {
+    setForm((current) => ({
+      ...current,
+      periods: current.periods.filter((period) => period.key !== key),
     }));
   }
 
@@ -117,19 +159,26 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
       building: room.building,
       roomNumber: room.room_number,
       groupCapacity: String(room.group_capacity ?? DEFAULT_GROUP_CAPACITY),
-      days: getAvailableDays(room),
+      periods: scheduleToPeriods(room.room_day),
     });
+    setShowPeriodErrors(false);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (Object.keys(periodErrors).length > 0) {
+      setShowPeriodErrors(true);
+      toast.error("Fix the highlighted availability periods before saving.");
+      return;
+    }
 
     startTransition(async () => {
       const payload = {
         building: form.building,
         roomNumber: form.roomNumber,
         groupCapacity: Number.parseInt(form.groupCapacity, 10),
-        days: form.days,
+        schedule: periodsToSchedule(form.periods),
       };
 
       const result =
@@ -185,7 +234,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
           <CardTitle>{isEditing ? "Edit room" : "Add room"}</CardTitle>
           <CardDescription>
             Set the room label, how many in-person groups it can hold per hour,
-            and which weekdays it is available.
+            and the weekdays and hours it is available.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -239,30 +288,127 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
               </div>
             </div>
 
-            <div className="grid gap-2">
-              <Label>Available days</Label>
-              <div className="flex flex-wrap gap-2">
-                {DAY_LABELS.map((day) => {
-                  const active = form.days.includes(day.value);
-                  return (
-                    <Button
-                      key={day.value}
-                      type="button"
-                      variant={active ? "default" : "outline"}
-                      size="sm"
-                      disabled={isPending}
-                      onClick={() => toggleDay(day.value)}
-                    >
-                      {day.long}
-                    </Button>
-                  );
-                })}
-              </div>
+            <fieldset className="grid gap-3" disabled={isPending}>
+              <legend className="text-sm font-medium">
+                Availability periods
+              </legend>
               <p className="text-muted-foreground text-xs">
-                Rooms without a selected day will not be eligible for matching on
-                that day.
+                Select the weekdays that share the same hours. Add another period
+                for days with different hours. Weekdays in no period are not
+                eligible for matching.
               </p>
-            </div>
+              {form.periods.map((period, index) => {
+                const errors = showPeriodErrors
+                  ? (periodErrors[period.key] ?? [])
+                  : [];
+                const errorId = `period-${period.key}-errors`;
+
+                return (
+                  <fieldset
+                    key={period.key}
+                    className="grid gap-3 border p-3"
+                    aria-describedby={errors.length > 0 ? errorId : undefined}
+                  >
+                    <legend className="px-1 text-sm">
+                      Period {index + 1}
+                    </legend>
+                    <div className="flex flex-wrap gap-4">
+                      {DAY_LABELS.map((day) => {
+                        const inputId = `period-${period.key}-day-${day.value}`;
+                        return (
+                          <label
+                            key={day.value}
+                            htmlFor={inputId}
+                            className="flex items-center gap-1.5 text-sm"
+                          >
+                            <input
+                              id={inputId}
+                              type="checkbox"
+                              checked={period.days.includes(day.value)}
+                              onChange={() => togglePeriodDay(period, day.value)}
+                            />
+                            {day.long}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor={`period-${period.key}-start`}>
+                          Period {index + 1} start time
+                        </Label>
+                        <Input
+                          id={`period-${period.key}-start`}
+                          type="time"
+                          value={period.start}
+                          disabled={period.anyTime}
+                          aria-invalid={errors.length > 0}
+                          onChange={(event) =>
+                            updatePeriod(period.key, { start: event.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor={`period-${period.key}-end`}>
+                          Period {index + 1} end time
+                        </Label>
+                        <Input
+                          id={`period-${period.key}-end`}
+                          type="time"
+                          value={period.end}
+                          disabled={period.anyTime}
+                          aria-invalid={errors.length > 0}
+                          onChange={(event) =>
+                            updatePeriod(period.key, { end: event.target.value })
+                          }
+                        />
+                      </div>
+                      <label
+                        htmlFor={`period-${period.key}-any-time`}
+                        className="flex items-center gap-1.5 pb-2 text-sm"
+                      >
+                        <input
+                          id={`period-${period.key}-any-time`}
+                          type="checkbox"
+                          checked={period.anyTime}
+                          onChange={(event) =>
+                            updatePeriod(period.key, { anyTime: event.target.checked })
+                          }
+                        />
+                        No specific hours
+                      </label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove period ${index + 1}`}
+                        onClick={() => removePeriod(period.key)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Remove
+                      </Button>
+                    </div>
+                    {errors.length > 0 && (
+                      <ul
+                        id={errorId}
+                        role="alert"
+                        className="text-destructive list-disc pl-5 text-xs"
+                      >
+                        {errors.map((message) => (
+                          <li key={message}>{message}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </fieldset>
+                );
+              })}
+              <div>
+                <Button type="button" variant="outline" size="sm" onClick={addPeriod}>
+                  <Plus className="h-4 w-4" />
+                  Add period
+                </Button>
+              </div>
+            </fieldset>
 
             <div className="flex justify-end gap-2">
               {isEditing && (
@@ -296,7 +442,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
               <TableHead className="px-4">Building</TableHead>
               <TableHead className="px-4">Room</TableHead>
               <TableHead className="px-4">Capacity</TableHead>
-              <TableHead className="px-4">Available</TableHead>
+              <TableHead className="px-4">Weekly schedule</TableHead>
               <TableHead className="px-4 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -312,8 +458,6 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
               </TableRow>
             ) : (
               sortedRooms.map((room) => {
-                const availableDays = getAvailableDays(room);
-
                 return (
                   <TableRow key={room.id}>
                     <TableCell className="px-4 font-medium">
@@ -324,25 +468,28 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                       {room.group_capacity ?? DEFAULT_GROUP_CAPACITY}
                     </TableCell>
                     <TableCell className="px-4">
-                      <div className="flex flex-wrap gap-1.5">
+                      <ul className="grid gap-1 text-xs">
                         {DAY_LABELS.map((day) => {
-                          const active = availableDays.includes(day.value);
+                          const entry = room.room_day.find(
+                            (item) => item.day === day.value,
+                          );
 
                           return (
-                            <span
+                            <li
                               key={day.value}
                               className={cn(
-                                "inline-flex rounded-md border px-2 py-0.5 text-xs",
-                                active
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
-                                  : "border-border text-muted-foreground",
+                                "flex gap-2",
+                                !entry && "text-muted-foreground",
                               )}
                             >
-                              {day.short}
-                            </span>
+                              <span className="w-20 font-medium">{day.long}</span>
+                              <span>
+                                {entry ? formatRoomHours(entry.hours) : "Unavailable"}
+                              </span>
+                            </li>
                           );
                         })}
-                      </div>
+                      </ul>
                     </TableCell>
                     <TableCell className="px-4">
                       <div className="flex justify-end gap-2">

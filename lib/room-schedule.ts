@@ -2,3 +2,119 @@ export type RoomTimeWindow = { start: string; end: string };
 
 // Monday = 0. Null hours preserve the existing weekday-only schedule.
 export type RoomScheduleDay = { day: number; hours: RoomTimeWindow[] | null };
+
+// Editable form row: one set of weekdays sharing the same hours. Rows with
+// `anyTime` keep the weekday-only schedule (null hours).
+export type RoomPeriodDraft = {
+  key: string;
+  days: number[];
+  start: string;
+  end: string;
+  anyTime: boolean;
+};
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Returns error messages by period key; an empty object means the drafts are valid.
+export function validateRoomPeriods(periods: RoomPeriodDraft[]) {
+  const errors: Record<string, string[]> = {};
+  const addError = (key: string, message: string) => {
+    (errors[key] ??= []).push(message);
+  };
+  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+
+  periods.forEach((period, index) => {
+    const label = `Period ${index + 1}`;
+    if (period.days.length === 0) {
+      addError(period.key, "Select at least one weekday.");
+    }
+
+    const startValid = TIME_PATTERN.test(period.start);
+    const endValid = TIME_PATTERN.test(period.end);
+    if (!period.anyTime && !startValid) addError(period.key, "Enter a valid start time.");
+    if (!period.anyTime && !endValid) addError(period.key, "Enter a valid end time.");
+    if (!period.anyTime && startValid && endValid && period.end <= period.start) {
+      addError(period.key, "End time must be later than the start time.");
+    }
+
+    periods.slice(0, index).forEach((other, otherIndex) => {
+      const shared = period.days.filter((day) => other.days.includes(day));
+      if (shared.length === 0) return;
+      const names = shared.map((day) => dayNames[day]).join(", ");
+      const conflict =
+        other.anyTime ||
+        period.anyTime ||
+        (startValid &&
+          endValid &&
+          TIME_PATTERN.test(other.start) &&
+          TIME_PATTERN.test(other.end) &&
+          period.start < other.end &&
+          other.start < period.end);
+      if (conflict) {
+        addError(
+          period.key,
+          `${label} overlaps period ${otherIndex + 1} on ${names}. Change the times or remove a weekday.`,
+        );
+      }
+    });
+  });
+
+  return errors;
+}
+
+export function periodsToSchedule(periods: RoomPeriodDraft[]): RoomScheduleDay[] {
+  const byDay = new Map<number, RoomTimeWindow[] | null>();
+  for (const period of periods) {
+    for (const day of period.days) {
+      if (period.anyTime) {
+        byDay.set(day, null);
+      } else {
+        byDay.set(day, [...(byDay.get(day) ?? []), { start: period.start, end: period.end }]);
+      }
+    }
+  }
+  return [...byDay.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([day, hours]) => ({ day, hours }));
+}
+
+// Group saved days with identical hours into one editable period.
+export function scheduleToPeriods(schedule: RoomScheduleDay[]): RoomPeriodDraft[] {
+  const periods: RoomPeriodDraft[] = [];
+  const grouped = new Map<string, RoomPeriodDraft>();
+  const sorted = [...schedule]
+    .filter(({ day }) => day >= 0 && day <= 4)
+    .sort((left, right) => left.day - right.day);
+
+  for (const { day, hours } of sorted) {
+    const windows = hours?.length ? hours : [null];
+    for (const window of windows) {
+      const start = window?.start.slice(0, 5) ?? "";
+      const end = window?.end.slice(0, 5) ?? "";
+      const id = `${start}-${end}`;
+      const existing = grouped.get(id);
+      if (existing) {
+        existing.days.push(day);
+      } else {
+        const period = {
+          key: `saved-${periods.length}`,
+          days: [day],
+          start,
+          end,
+          anyTime: window === null,
+        };
+        grouped.set(id, period);
+        periods.push(period);
+      }
+    }
+  }
+  return periods;
+}
+
+export function formatRoomHours(hours: RoomTimeWindow[] | null) {
+  if (!hours?.length) return "Any time";
+  return [...hours]
+    .sort((left, right) => left.start.localeCompare(right.start))
+    .map(({ start, end }) => `${start.slice(0, 5)}–${end.slice(0, 5)}`)
+    .join(", ");
+}
