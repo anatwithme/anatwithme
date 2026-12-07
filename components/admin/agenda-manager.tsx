@@ -31,6 +31,10 @@ import {
   FieldError,
   invalidFieldProps,
 } from "@/components/admin/field-error";
+import {
+  agendaFieldErrors,
+  type AgendaFieldErrors,
+} from "@/lib/admin-field-validation";
 import { useRouter } from "next/navigation";
 import {
   createAgenda,
@@ -142,42 +146,6 @@ function SortableAgendaRow({
   };
 
   return <>{children({ setNodeRef, style, attributes, listeners })}</>;
-}
-
-type AgendaFieldErrors = {
-  week?: string;
-  title?: string;
-  start?: string;
-  end?: string;
-  unit?: string;
-};
-
-function agendaFieldErrors(values: {
-  week: string;
-  title: string;
-  start: string;
-  end: string;
-  unit: string;
-}): AgendaFieldErrors {
-  const errors: AgendaFieldErrors = {};
-  const parsedWeek = Number.parseInt(values.week, 10);
-  if (!Number.isInteger(parsedWeek) || parsedWeek <= 0) {
-    errors.week = "Week must be a positive integer.";
-  }
-  if (!values.title.trim()) {
-    errors.title = "Title is required.";
-  }
-  if (!values.start) {
-    errors.start = "Start date is required.";
-  }
-  if (!values.end) {
-    errors.end = "End date is required.";
-  }
-  const parsedUnit = Number.parseInt(values.unit, 10);
-  if (!Number.isInteger(parsedUnit) || parsedUnit < 1 || parsedUnit > 5) {
-    errors.unit = "Unit value must be an integer between 1 and 5.";
-  }
-  return errors;
 }
 
 function agendaErrorFields(
@@ -295,8 +263,8 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
       return;
     }
 
-    const parsedWeek = Number.parseInt(createWeek, 10);
-    const parsedUnitValue = Number.parseInt(createUnitValue, 10);
+    const parsedWeek = Number(createWeek.trim());
+    const parsedUnitValue = Number(createUnitValue.trim());
 
     startTransition(async () => {
       try {
@@ -332,8 +300,8 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
       return;
     }
 
-    const parsedWeek = Number.parseInt(editWeek, 10);
-    const parsedUnitValue = Number.parseInt(editUnitValue, 10);
+    const parsedWeek = Number(editWeek.trim());
+    const parsedUnitValue = Number(editUnitValue.trim());
 
     startTransition(async () => {
       try {

@@ -49,6 +49,7 @@ import {
   FieldError,
   invalidFieldProps,
 } from "@/components/admin/field-error";
+import { taskLinkError } from "@/lib/admin-field-validation";
 import { toast } from "sonner";
 
 type Task = {
@@ -116,8 +117,10 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
   const [taskErrors, setTaskErrors] = useState<{
     section?: string;
     title?: string;
+    link?: string;
   }>({});
   const [editTaskSectionError, setEditTaskSectionError] = useState<string>();
+  const [editTaskLinkError, setEditTaskLinkError] = useState<string>();
 
   const [createTaskSectionId, setCreateTaskSectionId] = useState("");
   const [createTaskTitle, setCreateTaskTitle] = useState("");
@@ -195,6 +198,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
     setEditTaskTitle(task.title);
     setEditTaskDescription(task.description ?? "");
     setEditTaskLink(task.link ?? "");
+    setEditTaskLinkError(undefined);
     setEditTaskOrder(task.order != null ? String(task.order) : "");
   };
 
@@ -204,6 +208,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
     setEditTaskTitle("");
     setEditTaskDescription("");
     setEditTaskLink("");
+    setEditTaskLinkError(undefined);
     setEditTaskOrder("");
   };
 
@@ -300,12 +305,14 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
           ? undefined
           : "Select a section before creating a task.",
       title: createTaskTitle.trim() ? undefined : "Title is required.",
+      link: taskLinkError(createTaskLink),
     };
     setTaskErrors(nextTaskErrors);
     if (
       announceFieldErrors([
         { id: "task-section", message: nextTaskErrors.section },
         { id: "task-title", message: nextTaskErrors.title },
+        { id: "task-link", message: nextTaskErrors.link },
       ])
     ) {
       return;
@@ -338,9 +345,14 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
       Number.isInteger(parsedSectionId) && parsedSectionId > 0
         ? undefined
         : "Select a section before saving a task.";
+    const linkError = taskLinkError(editTaskLink);
     setEditTaskSectionError(sectionError);
+    setEditTaskLinkError(linkError);
     if (
-      announceFieldErrors([{ id: "edit-task-section", message: sectionError }])
+      announceFieldErrors([
+        { id: "edit-task-section", message: sectionError },
+        { id: "edit-task-link", message: linkError },
+      ])
     ) {
       return;
     }
@@ -836,10 +848,15 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                       id="task-link"
                       type="url"
                       value={createTaskLink}
-                      onChange={(e) => setCreateTaskLink(e.target.value)}
                       placeholder="https://..."
                       disabled={isPending}
+                      {...invalidFieldProps("task-link-error", taskErrors.link)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, link: undefined }));
+                        setCreateTaskLink(e.target.value);
+                      }}
                     />
+                    <FieldError id="task-link-error" message={taskErrors.link} />
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -965,13 +982,29 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                           />
                         </TableCell>
                         <TableCell className="px-4 align-top">
-                          <Input
-                            value={editTaskLink}
-                            onChange={(e) => setEditTaskLink(e.target.value)}
-                            disabled={isPending}
-                            placeholder="https://..."
-                            className="h-8"
-                          />
+                          <div className="grid gap-1">
+                            <Input
+                              id="edit-task-link"
+                              type="url"
+                              aria-label="Link"
+                              value={editTaskLink}
+                              disabled={isPending}
+                              placeholder="https://..."
+                              className="h-8"
+                              {...invalidFieldProps(
+                                "edit-task-link-error",
+                                editTaskLinkError,
+                              )}
+                              onChange={(e) => {
+                                setEditTaskLinkError(undefined);
+                                setEditTaskLink(e.target.value);
+                              }}
+                            />
+                            <FieldError
+                              id="edit-task-link-error"
+                              message={editTaskLinkError}
+                            />
+                          </div>
                         </TableCell>
                         <TableCell className="px-4 text-right align-top">
                           <div className="flex justify-end gap-1">

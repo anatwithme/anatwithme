@@ -7,10 +7,12 @@ import {
   formatRoomHours,
   periodsToSchedule,
   scheduleToPeriods,
+  firstInvalidPeriodFieldId,
   validateRoomPeriods,
   type RoomPeriodDraft,
   type RoomScheduleDay,
 } from "@/lib/room-schedule";
+import { roomCapacityError } from "@/lib/admin-field-validation";
 import {
   createRoom,
   deleteRoom,
@@ -82,14 +84,10 @@ type RoomFieldErrors = {
 };
 
 function roomFieldErrors(form: RoomFormState): RoomFieldErrors {
-  const capacity = Number.parseInt(form.groupCapacity, 10);
   return {
     building: form.building.trim() ? undefined : "Building is required.",
     roomNumber: form.roomNumber.trim() ? undefined : "Room number is required.",
-    groupCapacity:
-      Number.isInteger(capacity) && capacity > 0
-        ? undefined
-        : "Group capacity must be a positive whole number.",
+    groupCapacity: roomCapacityError(form.groupCapacity),
   };
 }
 
@@ -217,11 +215,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
   function focusFirstPeriodError() {
     const period = form.periods.find((item) => periodErrors[item.key]?.length);
     if (!period) return;
-    focusField(
-      period.anyTime
-        ? `period-${period.key}-day-0`
-        : `period-${period.key}-start`,
-    );
+    focusField(firstInvalidPeriodFieldId(period));
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -318,7 +312,7 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 md:grid-cols-3">
               <div className="grid gap-2">
                 <Label htmlFor="room-building">Building</Label>
@@ -437,7 +431,12 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                           type="time"
                           value={period.start}
                           disabled={period.anyTime}
-                          aria-invalid={errors.length > 0}
+                          aria-invalid={errors.includes("Enter a valid start time.")}
+                          aria-describedby={
+                            errors.includes("Enter a valid start time.")
+                              ? errorId
+                              : undefined
+                          }
                           onChange={(event) =>
                             updatePeriod(period.key, { start: event.target.value })
                           }
@@ -452,7 +451,20 @@ export function RoomManager({ rooms }: { rooms: Room[] }) {
                           type="time"
                           value={period.end === MIDNIGHT ? "" : period.end}
                           disabled={period.anyTime || period.end === MIDNIGHT}
-                          aria-invalid={errors.length > 0}
+                          aria-invalid={errors.some(
+                            (message) =>
+                              message === "Enter a valid end time." ||
+                              message === "End time must be later than the start time.",
+                          )}
+                          aria-describedby={
+                            errors.some(
+                              (message) =>
+                                message === "Enter a valid end time." ||
+                                message === "End time must be later than the start time.",
+                            )
+                              ? errorId
+                              : undefined
+                          }
                           onChange={(event) =>
                             updatePeriod(period.key, { end: event.target.value })
                           }
