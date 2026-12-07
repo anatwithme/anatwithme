@@ -44,6 +44,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import {
+  announceFieldErrors,
+  FieldError,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
 import { toast } from "sonner";
 
 type Task = {
@@ -107,6 +112,12 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
   const [createSectionType, setCreateSectionType] =
     useState<SectionType>("group");
   const [createSectionOrder, setCreateSectionOrder] = useState("");
+  const [sectionTitleError, setSectionTitleError] = useState<string>();
+  const [taskErrors, setTaskErrors] = useState<{
+    section?: string;
+    title?: string;
+  }>({});
+  const [editTaskSectionError, setEditTaskSectionError] = useState<string>();
 
   const [createTaskSectionId, setCreateTaskSectionId] = useState("");
   const [createTaskTitle, setCreateTaskTitle] = useState("");
@@ -147,6 +158,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
     setCreateSectionDescription("");
     setCreateSectionType("solo");
     setCreateSectionOrder("");
+    setSectionTitleError(undefined);
     setShowCreateSectionForm(false);
   };
 
@@ -156,6 +168,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
     setCreateTaskDescription("");
     setCreateTaskLink("");
     setCreateTaskOrder("");
+    setTaskErrors({});
     setShowCreateTaskForm(false);
   };
 
@@ -178,6 +191,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
   const beginEditTask = (task: Task) => {
     setEditingTaskId(task.id);
     setEditTaskSectionId(String(task.section_id));
+    setEditTaskSectionError(undefined);
     setEditTaskTitle(task.title);
     setEditTaskDescription(task.description ?? "");
     setEditTaskLink(task.link ?? "");
@@ -195,6 +209,14 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
 
   const handleCreateSection = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    const titleError = createSectionTitle.trim()
+      ? undefined
+      : "Title is required.";
+    setSectionTitleError(titleError);
+    if (announceFieldErrors([{ id: "section-title", message: titleError }])) {
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -272,8 +294,20 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
     event.preventDefault();
 
     const parsedSectionId = Number.parseInt(createTaskSectionId, 10);
-    if (!Number.isInteger(parsedSectionId) || parsedSectionId <= 0) {
-      toast.warning("Select a section before creating a task.");
+    const nextTaskErrors = {
+      section:
+        Number.isInteger(parsedSectionId) && parsedSectionId > 0
+          ? undefined
+          : "Select a section before creating a task.",
+      title: createTaskTitle.trim() ? undefined : "Title is required.",
+    };
+    setTaskErrors(nextTaskErrors);
+    if (
+      announceFieldErrors([
+        { id: "task-section", message: nextTaskErrors.section },
+        { id: "task-title", message: nextTaskErrors.title },
+      ])
+    ) {
       return;
     }
 
@@ -300,8 +334,14 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
 
   const handleUpdateTask = (taskId: number) => {
     const parsedSectionId = Number.parseInt(editTaskSectionId, 10);
-    if (!Number.isInteger(parsedSectionId) || parsedSectionId <= 0) {
-      toast.warning("Select a section before saving a task.");
+    const sectionError =
+      Number.isInteger(parsedSectionId) && parsedSectionId > 0
+        ? undefined
+        : "Select a section before saving a task.";
+    setEditTaskSectionError(sectionError);
+    if (
+      announceFieldErrors([{ id: "edit-task-section", message: sectionError }])
+    ) {
       return;
     }
 
@@ -402,7 +442,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
               <CardDescription>Add a section to this agenda.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleCreateSection} className="space-y-4">
+              <form noValidate onSubmit={handleCreateSection} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-[6rem_1fr_10rem_1fr]">
                   <div className="grid gap-2">
                     <Label htmlFor="section-order">
@@ -426,11 +466,15 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                     <Input
                       id="section-title"
                       value={createSectionTitle}
-                      onChange={(e) => setCreateSectionTitle(e.target.value)}
                       placeholder="e.g. Lecture"
-                      required
                       disabled={isPending}
+                      {...invalidFieldProps("section-title-error", sectionTitleError)}
+                      onChange={(e) => {
+                        setSectionTitleError(undefined);
+                        setCreateSectionTitle(e.target.value);
+                      }}
                     />
+                    <FieldError id="section-title-error" message={sectionTitleError} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="section-type">Type</Label>
@@ -709,16 +753,20 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleCreateTask} className="space-y-4">
+              <form noValidate onSubmit={handleCreateTask} className="space-y-4">
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-[12rem_6rem_1fr_1fr_1fr]">
                   <div className="grid gap-2">
                     <Label htmlFor="task-section">Section</Label>
                     <select
                       id="task-section"
                       value={createTaskSectionId}
-                      onChange={(e) => setCreateTaskSectionId(e.target.value)}
                       disabled={isPending}
                       className="h-9 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      {...invalidFieldProps("task-section-error", taskErrors.section)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, section: undefined }));
+                        setCreateTaskSectionId(e.target.value);
+                      }}
                     >
                       {sections.map((section) => (
                         <option key={section.id} value={section.id}>
@@ -726,6 +774,7 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                         </option>
                       ))}
                     </select>
+                    <FieldError id="task-section-error" message={taskErrors.section} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="task-order">
@@ -749,11 +798,15 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                     <Input
                       id="task-title"
                       value={createTaskTitle}
-                      onChange={(e) => setCreateTaskTitle(e.target.value)}
                       placeholder="e.g. Complete reading assignment"
-                      required
                       disabled={isPending}
+                      {...invalidFieldProps("task-title-error", taskErrors.title)}
+                      onChange={(e) => {
+                        setTaskErrors((current) => ({ ...current, title: undefined }));
+                        setCreateTaskTitle(e.target.value);
+                      }}
                     />
+                    <FieldError id="task-title-error" message={taskErrors.title} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="task-description">
@@ -853,13 +906,21 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                     return (
                       <TableRow key={task.id} className="bg-muted/40">
                         <TableCell className="px-4 align-top">
+                          <div className="grid gap-1">
                           <select
+                            id="edit-task-section"
+                            aria-label="Section"
                             value={editTaskSectionId}
-                            onChange={(e) =>
-                              setEditTaskSectionId(e.target.value)
-                            }
                             disabled={isPending}
                             className="h-8 w-full rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            {...invalidFieldProps(
+                              "edit-task-section-error",
+                              editTaskSectionError,
+                            )}
+                            onChange={(e) => {
+                              setEditTaskSectionError(undefined);
+                              setEditTaskSectionId(e.target.value);
+                            }}
                           >
                             {sections.map((section) => (
                               <option key={section.id} value={section.id}>
@@ -867,6 +928,11 @@ export function SectionManager({ agenda }: { agenda: Agenda }) {
                               </option>
                             ))}
                           </select>
+                          <FieldError
+                            id="edit-task-section-error"
+                            message={editTaskSectionError}
+                          />
+                          </div>
                         </TableCell>
                         <TableCell className="px-4 align-top">
                           <Input

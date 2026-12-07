@@ -78,6 +78,11 @@ import {
 } from "@/lib/scheduling-window";
 import { StudentAvailabilityDialog } from "@/components/admin/student-availability-dialog";
 import { cn } from "@/lib/utils";
+import {
+  announceFieldErrors,
+  FieldError,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
 import { toast } from "sonner";
 
 type GroupMember = {
@@ -392,6 +397,10 @@ export default function AdminGroupsClient({
     getDefaultCreateFormState(),
   );
   const [editWarnings, setEditWarnings] = useState<CompatibilityWarning[]>([]);
+  const [assignmentErrors, setAssignmentErrors] = useState<{
+    start?: string;
+    end?: string;
+  }>({});
   const [updatingGroup, setUpdatingGroup] = useState(false);
   const [assigningStudent, setAssigningStudent] =
     useState<UngroupedStudent | null>(null);
@@ -522,6 +531,7 @@ export default function AdminGroupsClient({
     setEditGroupOpen(false);
     setEditingGroup(null);
     setEditWarnings([]);
+    setAssignmentErrors({});
     setEditForm(getDefaultCreateFormState());
   }
 
@@ -538,6 +548,7 @@ export default function AdminGroupsClient({
 
   function openEditGroupDialog(group: Group) {
     setEditWarnings([]);
+    setAssignmentErrors({});
     setEditingGroup(group);
     setEditForm({
       dayOfWeek: group.day_of_week ?? 0,
@@ -681,18 +692,30 @@ export default function AdminGroupsClient({
     }
     if (editForm.preference === "in_person") {
       const { assignmentStart, assignmentEnd } = editForm;
+      const nextAssignmentErrors: { start?: string; end?: string } = {};
 
       if (assignmentStart || assignmentEnd) {
         if (!assignmentStart || !assignmentEnd) {
-          toast.error("Please enter both assignment dates.");
-          return;
-        }
-
-        if (new Date(assignmentEnd) <= new Date(assignmentStart)) {
-          toast.error("Assignment end must be after assignment start.");
-          return;
+          const message = "Please enter both assignment dates.";
+          if (!assignmentStart) nextAssignmentErrors.start = message;
+          if (!assignmentEnd) nextAssignmentErrors.end = message;
+        } else if (new Date(assignmentEnd) <= new Date(assignmentStart)) {
+          nextAssignmentErrors.end =
+            "Assignment end must be after assignment start.";
         }
       }
+
+      setAssignmentErrors(nextAssignmentErrors);
+      if (
+        announceFieldErrors([
+          { id: "assignment-start", message: nextAssignmentErrors.start },
+          { id: "assignment-end", message: nextAssignmentErrors.end },
+        ])
+      ) {
+        return;
+      }
+    } else {
+      setAssignmentErrors({});
     }
 
     setUpdatingGroup(true);
@@ -1174,12 +1197,24 @@ export default function AdminGroupsClient({
                 type="datetime-local"
                 value={editForm.assignmentStart}
                 disabled={updatingGroup}
-                onChange={(event) =>
+                {...invalidFieldProps(
+                  "assignment-start-error",
+                  assignmentErrors.start,
+                )}
+                onChange={(event) => {
+                  setAssignmentErrors((current) => ({
+                    ...current,
+                    start: undefined,
+                  }));
                   setEditForm((current) => ({
                     ...current,
                     assignmentStart: event.target.value,
-                  }))
-                }
+                  }));
+                }}
+              />
+              <FieldError
+                id="assignment-start-error"
+                message={assignmentErrors.start}
               />
             </div>
 
@@ -1191,12 +1226,24 @@ export default function AdminGroupsClient({
                 min={editForm.assignmentStart || undefined}
                 value={editForm.assignmentEnd}
                 disabled={updatingGroup}
-                onChange={(event) =>
+                {...invalidFieldProps(
+                  "assignment-end-error",
+                  assignmentErrors.end,
+                )}
+                onChange={(event) => {
+                  setAssignmentErrors((current) => ({
+                    ...current,
+                    end: undefined,
+                  }));
                   setEditForm((current) => ({
                     ...current,
                     assignmentEnd: event.target.value,
-                  }))
-                }
+                  }));
+                }}
+              />
+              <FieldError
+                id="assignment-end-error"
+                message={assignmentErrors.end}
               />
             </div>
           </div>

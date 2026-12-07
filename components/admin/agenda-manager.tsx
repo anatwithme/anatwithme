@@ -26,6 +26,11 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { FormEvent, Fragment, useState, useTransition, useEffect } from "react";
+import {
+  announceFieldErrors,
+  FieldError,
+  invalidFieldProps,
+} from "@/components/admin/field-error";
 import { useRouter } from "next/navigation";
 import {
   createAgenda,
@@ -139,6 +144,68 @@ function SortableAgendaRow({
   return <>{children({ setNodeRef, style, attributes, listeners })}</>;
 }
 
+type AgendaFieldErrors = {
+  week?: string;
+  title?: string;
+  start?: string;
+  end?: string;
+  unit?: string;
+};
+
+function agendaFieldErrors(values: {
+  week: string;
+  title: string;
+  start: string;
+  end: string;
+  unit: string;
+}): AgendaFieldErrors {
+  const errors: AgendaFieldErrors = {};
+  const parsedWeek = Number.parseInt(values.week, 10);
+  if (!Number.isInteger(parsedWeek) || parsedWeek <= 0) {
+    errors.week = "Week must be a positive integer.";
+  }
+  if (!values.title.trim()) {
+    errors.title = "Title is required.";
+  }
+  if (!values.start) {
+    errors.start = "Start date is required.";
+  }
+  if (!values.end) {
+    errors.end = "End date is required.";
+  }
+  const parsedUnit = Number.parseInt(values.unit, 10);
+  if (!Number.isInteger(parsedUnit) || parsedUnit < 1 || parsedUnit > 5) {
+    errors.unit = "Unit value must be an integer between 1 and 5.";
+  }
+  return errors;
+}
+
+function agendaErrorFields(
+  errors: AgendaFieldErrors,
+  ids: Record<keyof AgendaFieldErrors, string>,
+) {
+  return (Object.keys(ids) as (keyof AgendaFieldErrors)[]).map((key) => ({
+    id: ids[key],
+    message: errors[key],
+  }));
+}
+
+const CREATE_AGENDA_IDS = {
+  week: "agenda-week",
+  title: "agenda-title",
+  start: "agenda-start-date",
+  end: "agenda-end-date",
+  unit: "agenda-unit-value",
+};
+
+const EDIT_AGENDA_IDS = {
+  week: "edit-agenda-week",
+  title: "edit-agenda-title",
+  start: "edit-agenda-start",
+  end: "edit-agenda-end",
+  unit: "edit-agenda-unit",
+};
+
 export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -152,6 +219,12 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
   const [createStartDate, setCreateStartDate] = useState("");
   const [createEndDate, setCreateEndDate] = useState("");
   const [createUnitValue, setCreateUnitValue] = useState("1");
+  const [createErrors, setCreateErrors] = useState<AgendaFieldErrors>({});
+  const [editErrors, setEditErrors] = useState<AgendaFieldErrors>({});
+  const [semesterErrors, setSemesterErrors] = useState<{
+    start?: string;
+    end?: string;
+  }>({});
 
   const [expandedAgendaIds, setExpandedAgendaIds] = useState<Set<number>>(
     () => new Set(),
@@ -181,6 +254,7 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
     setCreateStartDate("");
     setCreateEndDate("");
     setCreateUnitValue("1");
+    setCreateErrors({});
     setShowCreateForm(false);
   };
 
@@ -192,6 +266,7 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
     setEditStartDate(agenda.start_date);
     setEditEndDate(agenda.end_date);
     setEditUnitValue(String(agenda.unitValue ?? 1));
+    setEditErrors({});
   };
 
   const cancelEdit = () => {
@@ -202,30 +277,26 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
     setEditStartDate("");
     setEditEndDate("");
     setEditUnitValue("1");
+    setEditErrors({});
   };
 
   const handleCreateAgenda = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const parsedWeek = Number.parseInt(createWeek, 10);
-    if (!Number.isInteger(parsedWeek) || parsedWeek <= 0) {
-      toast.error("Week must be a positive integer.");
-      return;
-    }
-    if (!createStartDate || !createEndDate) {
-      toast.error("Start date and end date are required.");
+    const nextErrors = agendaFieldErrors({
+      week: createWeek,
+      title: createTitle,
+      start: createStartDate,
+      end: createEndDate,
+      unit: createUnitValue,
+    });
+    setCreateErrors(nextErrors);
+    if (announceFieldErrors(agendaErrorFields(nextErrors, CREATE_AGENDA_IDS))) {
       return;
     }
 
+    const parsedWeek = Number.parseInt(createWeek, 10);
     const parsedUnitValue = Number.parseInt(createUnitValue, 10);
-    if (
-      !Number.isInteger(parsedUnitValue) ||
-      parsedUnitValue < 1 ||
-      parsedUnitValue > 5
-    ) {
-      toast.error("Unit value must be an integer between 1 and 5.");
-      return;
-    }
 
     startTransition(async () => {
       try {
@@ -249,26 +320,20 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
   };
 
   const handleUpdateAgenda = (agendaId: number) => {
+    const nextErrors = agendaFieldErrors({
+      week: editWeek,
+      title: editTitle,
+      start: editStartDate,
+      end: editEndDate,
+      unit: editUnitValue,
+    });
+    setEditErrors(nextErrors);
+    if (announceFieldErrors(agendaErrorFields(nextErrors, EDIT_AGENDA_IDS))) {
+      return;
+    }
 
     const parsedWeek = Number.parseInt(editWeek, 10);
-    if (!Number.isInteger(parsedWeek) || parsedWeek <= 0) {
-      toast.error("Week must be a positive integer.");
-      return;
-    }
-    if (!editStartDate || !editEndDate) {
-      toast.error("Start date and end date are required.");
-      return;
-    }
-
     const parsedUnitValue = Number.parseInt(editUnitValue, 10);
-    if (
-      !Number.isInteger(parsedUnitValue) ||
-      parsedUnitValue < 1 ||
-      parsedUnitValue > 5
-    ) {
-      toast.error("Unit value must be an integer between 1 and 5.");
-      return;
-    }
 
     startTransition(async () => {
       try {
@@ -367,8 +432,17 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
   };
 
   const handleApplySemesterDates = () => {
-    if (!semesterStartDate || !semesterEndDate) {
-      toast.error("Semester start and end dates are both required.");
+    const nextErrors = {
+      start: semesterStartDate ? undefined : "Semester start is required.",
+      end: semesterEndDate ? undefined : "Semester end is required.",
+    };
+    setSemesterErrors(nextErrors);
+    if (
+      announceFieldErrors([
+        { id: "semester-start-date", message: nextErrors.start },
+        { id: "semester-end-date", message: nextErrors.end },
+      ])
+    ) {
       return;
     }
 
@@ -418,9 +492,14 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                 type="date"
                 value={semesterStartDate}
                 max={semesterEndDate ? addDays(semesterEndDate, -1) : undefined}
-                onChange={(e) => setSemesterStartDate(e.target.value)}
                 disabled={isPending}
+                {...invalidFieldProps("semester-start-error", semesterErrors.start)}
+                onChange={(e) => {
+                  setSemesterErrors((current) => ({ ...current, start: undefined }));
+                  setSemesterStartDate(e.target.value);
+                }}
               />
+              <FieldError id="semester-start-error" message={semesterErrors.start} />
             </div>
 
             <div className="grid gap-2">
@@ -430,15 +509,20 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                 type="date"
                 value={semesterEndDate}
                 min={semesterStartDate ? addDays(semesterStartDate, 1) : undefined}
-                onChange={(e) => setSemesterEndDate(e.target.value)}
                 disabled={isPending}
+                {...invalidFieldProps("semester-end-error", semesterErrors.end)}
+                onChange={(e) => {
+                  setSemesterErrors((current) => ({ ...current, end: undefined }));
+                  setSemesterEndDate(e.target.value);
+                }}
               />
+              <FieldError id="semester-end-error" message={semesterErrors.end} />
             </div>
 
             <Button
               type="button"
               onClick={handleApplySemesterDates}
-              disabled={isPending || !semesterStartDate || !semesterEndDate}
+              disabled={isPending}
             >
               {isPending ? "Applying..." : "Apply to Active Agendas"}
             </Button>
@@ -456,7 +540,7 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateAgenda} className="space-y-4">
+            <form noValidate onSubmit={handleCreateAgenda} className="space-y-4">
               <div className="grid items-start gap-4 lg:grid-cols-[4rem_16rem_11rem_11rem_4rem_1fr]">
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-week">Week</Label>
@@ -465,22 +549,30 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                     type="number"
                     min={1}
                     value={createWeek}
-                    onChange={(e) => setCreateWeek(e.target.value)}
                     placeholder="1"
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("agenda-week-error", createErrors.week)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, week: undefined }));
+                      setCreateWeek(e.target.value);
+                    }}
                   />
+                  <FieldError id="agenda-week-error" message={createErrors.week} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-title">Title</Label>
                   <Input
                     id="agenda-title"
                     value={createTitle}
-                    onChange={(e) => setCreateTitle(e.target.value)}
                     placeholder="e.g. Midterm 1 Review"
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("agenda-title-error", createErrors.title)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, title: undefined }));
+                      setCreateTitle(e.target.value);
+                    }}
                   />
+                  <FieldError id="agenda-title-error" message={createErrors.title} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-start-date">Start date</Label>
@@ -488,10 +580,14 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                     id="agenda-start-date"
                     type="date"
                     value={createStartDate}
-                    onChange={(e) => setCreateStartDate(e.target.value)}
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("agenda-start-error", createErrors.start)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, start: undefined }));
+                      setCreateStartDate(e.target.value);
+                    }}
                   />
+                  <FieldError id="agenda-start-error" message={createErrors.start} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-end-date">End date</Label>
@@ -499,10 +595,14 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                     id="agenda-end-date"
                     type="date"
                     value={createEndDate}
-                    onChange={(e) => setCreateEndDate(e.target.value)}
-                    required
                     disabled={isPending}
+                    {...invalidFieldProps("agenda-end-error", createErrors.end)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, end: undefined }));
+                      setCreateEndDate(e.target.value);
+                    }}
                   />
+                  <FieldError id="agenda-end-error" message={createErrors.end} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-unit-value">Unit</Label>
@@ -512,11 +612,15 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                     min={1}
                     max={5}
                     value={createUnitValue}
-                    onChange={(e) => setCreateUnitValue(e.target.value)}
-                    required
                     disabled={isPending}
                     className="h-10 min-w-[4rem]"
+                    {...invalidFieldProps("agenda-unit-error", createErrors.unit)}
+                    onChange={(e) => {
+                      setCreateErrors((current) => ({ ...current, unit: undefined }));
+                      setCreateUnitValue(e.target.value);
+                    }}
                   />
+                  <FieldError id="agenda-unit-error" message={createErrors.unit} />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="agenda-description">
@@ -794,50 +898,85 @@ export function AgendaManager({ agendas }: { agendas: Agenda[] }) {
                             {expandCell}
                             <TableCell className="px-4 align-top">
                               <Input
+                                id="edit-agenda-week"
                                 type="number"
                                 min={1}
                                 value={editWeek}
-                                onChange={(e) => setEditWeek(e.target.value)}
+                                aria-label="Week"
                                 disabled={isPending}
                                 className="h-8 min-w-[4rem]"
+                                {...invalidFieldProps("edit-agenda-week-error", editErrors.week)}
+                                onChange={(e) => {
+                                  setEditErrors((current) => ({ ...current, week: undefined }));
+                                  setEditWeek(e.target.value);
+                                }}
                               />
+                              <FieldError id="edit-agenda-week-error" message={editErrors.week} />
                             </TableCell>
                             <TableCell className="px-4 align-top">
                               <Input
+                                id="edit-agenda-title"
                                 value={editTitle}
-                                onChange={(e) => setEditTitle(e.target.value)}
+                                aria-label="Title"
                                 disabled={isPending}
                                 className="h-8"
+                                {...invalidFieldProps("edit-agenda-title-error", editErrors.title)}
+                                onChange={(e) => {
+                                  setEditErrors((current) => ({ ...current, title: undefined }));
+                                  setEditTitle(e.target.value);
+                                }}
                               />
+                              <FieldError id="edit-agenda-title-error" message={editErrors.title} />
                             </TableCell>
                             <TableCell className="px-4 align-top">
                               <Input
+                                id="edit-agenda-start"
                                 type="date"
                                 value={editStartDate}
-                                onChange={(e) => setEditStartDate(e.target.value)}
+                                aria-label="Start date"
                                 disabled={isPending}
                                 className="h-8"
+                                {...invalidFieldProps("edit-agenda-start-error", editErrors.start)}
+                                onChange={(e) => {
+                                  setEditErrors((current) => ({ ...current, start: undefined }));
+                                  setEditStartDate(e.target.value);
+                                }}
                               />
+                              <FieldError id="edit-agenda-start-error" message={editErrors.start} />
                             </TableCell>
                             <TableCell className="px-4 align-top">
                               <Input
+                                id="edit-agenda-end"
                                 type="date"
                                 value={editEndDate}
-                                onChange={(e) => setEditEndDate(e.target.value)}
+                                aria-label="End date"
                                 disabled={isPending}
                                 className="h-8"
+                                {...invalidFieldProps("edit-agenda-end-error", editErrors.end)}
+                                onChange={(e) => {
+                                  setEditErrors((current) => ({ ...current, end: undefined }));
+                                  setEditEndDate(e.target.value);
+                                }}
                               />
+                              <FieldError id="edit-agenda-end-error" message={editErrors.end} />
                             </TableCell>
                             <TableCell className="px-4 align-top">
                               <Input
+                                id="edit-agenda-unit"
                                 type="number"
                                 min={1}
                                 max={5}
                                 value={editUnitValue}
-                                onChange={(e) => setEditUnitValue(e.target.value)}
+                                aria-label="Unit"
                                 disabled={isPending}
                                 className="h-8 min-w-[4rem]"
+                                {...invalidFieldProps("edit-agenda-unit-error", editErrors.unit)}
+                                onChange={(e) => {
+                                  setEditErrors((current) => ({ ...current, unit: undefined }));
+                                  setEditUnitValue(e.target.value);
+                                }}
                               />
+                              <FieldError id="edit-agenda-unit-error" message={editErrors.unit} />
                             </TableCell>
                             <TableCell className="px-4 align-top">
                               <textarea
