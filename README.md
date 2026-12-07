@@ -57,7 +57,11 @@ If you are testing locally and your Supabase database is empty, the app will fai
 4. Run `supabase-schema.sql` from the repo root to create the required tables and seed time slots.
 5. In your Supabase project, go to "Authentication" -> "Sign In / Providers" -> "User Signups" and Disable `Confirm email` if not already disabled.
 
-This project does not auto-create the database schema on first run, so the SQL file is required for a fresh Supabase project. 
+This project does not auto-create the database schema on first run, so the SQL file is required for a fresh Supabase project.
+
+## Agenda copy
+
+Apply `migrations/4_fix_agenda_copy.sql` to an existing database. Copying an agenda used to renumber every negative week, including resource rows. The replacement shifts only the agendas after the copied week, and the copy keeps its unit. A fresh database gets the same function from `supabase-schema.sql`. 
 
 ## Weekly room hours
 
