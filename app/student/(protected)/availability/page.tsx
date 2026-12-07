@@ -21,9 +21,13 @@ import InstructionPopup from "@/components/student/instruction-popup";
 export default async function AvailabilityPage({
   searchParams,
 }: {
-  searchParams: Promise<{ preference?: string | string[] }>;
+  searchParams: Promise<{
+    preference?: string | string[];
+    studyMode?: string | string[];
+  }>;
 }) {
   const supabase = await createClient();
+  const params = await searchParams;
 
   const {
     data: { user },
@@ -50,7 +54,13 @@ export default async function AvailabilityPage({
     );
   }
 
-  if (profile.study_mode === "independent") {
+  // The profile form passes the pending group mode so an independent-study
+  // student can correct availability before switching to group study.
+  const requestedMode = Array.isArray(params.studyMode)
+    ? params.studyMode[0]
+    : params.studyMode;
+
+  if (profile.study_mode === "independent" && requestedMode !== "group") {
     return (
       <PageShell>
         <Card>
@@ -78,7 +88,6 @@ export default async function AvailabilityPage({
 
   // The profile form links here with the not-yet-saved preference so invalid
   // times can be corrected before that preference is saved.
-  const params = await searchParams;
   const requested = Array.isArray(params.preference)
     ? params.preference[0]
     : params.preference;

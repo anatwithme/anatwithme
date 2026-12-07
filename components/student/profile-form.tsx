@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { invalidSlotIndicesForPreference } from "@/lib/scheduling-window";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -107,10 +108,87 @@ export default function ProfileForm({
   );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
+  // The grid saves changes directly, so reload availability whenever the form
+  // is shown again (including Back/forward restores) instead of trusting the
+  // server-rendered snapshot.
+  const [slotIndices, setSlotIndices] = useState(availabilitySlotIndices);
+  const draftKey = `profile-draft:${profile.user_id}`;
+
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+
+    async function reloadAvailability() {
+      const { data, error } = await supabase
+        .from("availability")
+        .select("time_slot(slot_index)")
+        .eq("user_id", profile.user_id);
+      if (cancelled || error) return;
+
+      setSlotIndices(
+        (data ?? []).flatMap((row) => {
+          const slot = row.time_slot as unknown as { slot_index: number } | null;
+          return slot ? [slot.slot_index] : [];
+        }),
+      );
+    }
+
+    function onVisible() {
+      if (document.visibilityState === "visible") void reloadAvailability();
+    }
+
+    void reloadAvailability();
+    window.addEventListener("pageshow", reloadAvailability);
+    window.addEventListener("focus", reloadAvailability);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", reloadAvailability);
+      window.removeEventListener("focus", reloadAvailability);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [profile.user_id]);
+
+  // Restore unsaved edits saved before leaving to correct availability.
+  useEffect(() => {
+    const raw = sessionStorage.getItem(draftKey);
+    if (!raw) return;
+    sessionStorage.removeItem(draftKey);
+
+    // Applied in a microtask because the draft only exists in the browser.
+    queueMicrotask(() => {
+      try {
+        const draft = JSON.parse(raw);
+        setStudyMode(draft.studyMode);
+        setPreference(draft.preference);
+        setGroupStudyAgreementAccepted(draft.groupStudyAgreementAccepted);
+        setFullName(draft.fullName);
+        setBio(draft.bio);
+        setPhoneDisplay(draft.phoneDisplay);
+      } catch {
+        // Ignore an unreadable draft.
+      }
+    });
+  }, [draftKey]);
+
+  function saveDraft() {
+    sessionStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        studyMode,
+        preference,
+        groupStudyAgreementAccepted,
+        fullName,
+        bio,
+        phoneDisplay,
+      }),
+    );
+  }
+
   const isIndependent = studyMode === "independent";
   const invalidAvailabilityCount = isIndependent
     ? 0
-    : invalidSlotIndicesForPreference(availabilitySlotIndices, preference).length;
+    : invalidSlotIndicesForPreference(slotIndices, preference).length;
   const isLockedToGroup = profile.hasAssignedGroup;
 
   const previewUrl = useMemo(
@@ -429,7 +507,8 @@ export default function ProfileForm({
                       (Monday to Friday, 7:00 AM to 7:00 PM). Update or remove
                       {invalidAvailabilityCount === 1 ? " it" : " them"} on the{" "}
                       <Link
-                        href={`/student/availability?preference=${preference}`}
+                        href={`/student/availability?preference=${preference}&studyMode=${studyMode}`}
+                        onClick={saveDraft}
                         className="font-medium underline"
                       >
                         Availability page
