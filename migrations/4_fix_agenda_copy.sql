@@ -1,7 +1,8 @@
 begin;
 
 -- Resource rows live in agenda with large negative weeks. Copying an agenda
--- must not renumber those rows. The copy also keeps the source unit.
+-- must not renumber those rows. Later agendas move to the next week in two
+-- statements so each row is updated once. The copy also keeps the source unit.
 alter table public.agenda
   add column if not exists "unitValue" integer;
 
@@ -16,6 +17,7 @@ declare
   source_week integer;
   source_section record;
   new_section_id integer;
+  shifted_ids bigint[];
 begin
   if not public.is_admin() then
     raise exception 'Admin only';
@@ -30,16 +32,24 @@ begin
     raise exception 'Cannot copy agenda without a week';
   end if;
 
+  -- Shift later agendas to the next week. Negate the selected rows first so
+  -- the unique week constraint cannot collide, then restore only those rows.
+  -- Separate statements are required: one statement applies a single
+  -- modification when it targets the same row twice, and that left later
+  -- agendas negative. Resource rows are not selected.
   with shifted as (
     update public.agenda
     set week = -week
     where week > source_week
     returning id
   )
-  update public.agenda as agenda
-  set week = -agenda.week + 1
-  from shifted
-  where agenda.id = shifted.id;
+  select coalesce(array_agg(shifted.id), '{}'::bigint[])
+  into shifted_ids
+  from shifted;
+
+  update public.agenda
+  set week = -week + 1
+  where id = any(shifted_ids);
 
   insert into public.agenda (
     title,
