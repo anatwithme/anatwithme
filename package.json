@@ -17,7 +17,8 @@
     "test:admin-agenda-crud": "node --experimental-strip-types test-admin-agenda-CRUD.ts",
     "test:admin-group-crud": "node --experimental-strip-types test-admin-group-CRUD.ts",
     "test:admin-resources-crud": "node --experimental-strip-types test-admin-resources-CRUD.ts",
-    "test:admin-fields": "node --experimental-strip-types test-admin-field-validation.ts"
+    "test:admin-fields": "node --experimental-strip-types test-admin-field-validation.ts",
+    "test:agenda-copy": "node --experimental-strip-types test-agenda-copy-renumber.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
