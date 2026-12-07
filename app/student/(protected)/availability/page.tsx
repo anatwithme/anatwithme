@@ -18,7 +18,11 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import InstructionPopup from "@/components/student/instruction-popup";
 
-export default async function AvailabilityPage() {
+export default async function AvailabilityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ preference?: string | string[] }>;
+}) {
   const supabase = await createClient();
 
   const {
@@ -72,6 +76,19 @@ export default async function AvailabilityPage() {
     );
   }
 
+  // The profile form links here with the not-yet-saved preference so invalid
+  // times can be corrected before that preference is saved.
+  const params = await searchParams;
+  const requested = Array.isArray(params.preference)
+    ? params.preference[0]
+    : params.preference;
+  const meetingPreference =
+    requested === "in_person" ||
+    requested === "online" ||
+    requested === "no_preference"
+      ? requested
+      : (profile.preference ?? "no_preference");
+
   const { data: timeSlots, error: slotsError } = await supabase
     .from("time_slot")
     .select("id, day, slot_index")
@@ -105,7 +122,7 @@ export default async function AvailabilityPage() {
         userId={user.id}
         timeSlots={timeSlots}
         savedSlotIds={savedSlotIds}
-        meetingPreference={profile.preference ?? "no_preference"}
+        meetingPreference={meetingPreference}
       />
       <InstructionPopup
         studentId={user.id}

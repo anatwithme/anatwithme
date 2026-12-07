@@ -9,6 +9,7 @@ import { useMemo, useState, useTransition } from "react";
 import { isStartAllowedForPreference } from "@/lib/scheduling-window";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { TriangleAlert } from "lucide-react";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -136,6 +137,14 @@ export function AvailabilityGrid({
     });
   };
 
+  // selected slots that the current preference doesn't allow
+  const invalidCount = Array.from(selected).filter((slotId) => {
+    const key = Object.keys(slotLookup).find((k) => slotLookup[k] === slotId);
+    if (!key) return false;
+    const [day, position] = key.split("-").map(Number);
+    return !isAllowedTime(day, position);
+  }).length;
+
   const availabilityRules =
     meetingPreference === "online"
       ? "Online availability is open every day from 7:00 AM to 10:00 PM."
@@ -150,6 +159,21 @@ export function AvailabilityGrid({
       )}>
         Saving...
       </p>
+
+      {invalidCount > 0 ? (
+        <div
+          role="alert"
+          className="mb-3 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            {invalidCount} selected {invalidCount === 1 ? "time is" : "times are"}{" "}
+            outside the allowed range for your meeting preference. They are
+            marked with a warning symbol. Click each one to remove it, then
+            save your profile.
+          </span>
+        </div>
+      ) : null}
 
       <p id="availability-rules" className="mb-3 text-sm text-muted-foreground">
         {availabilityRules} Unavailable times are disabled. If an existing
@@ -197,7 +221,7 @@ export function AvailabilityGrid({
                   disabled={!isAllowed && !canRemoveOldSelection}
                   aria-pressed={isSelected}
                   aria-describedby="availability-rules"
-                  aria-label={`${dayName}, ${label}: ${isSelected ? "available" : "not available"}${!isAllowed ? ", outside the allowed range for your meeting preference" : ""}`}
+                  aria-label={`${dayName}, ${label}: ${isSelected ? "available" : "not available"}${canRemoveOldSelection ? ", invalid for your meeting preference, click to remove" : !isAllowed ? ", outside the allowed range for your meeting preference" : ""}`}
                   onClick={() => handleCellClick(day, slotPosition)}
                   className={cn(
                     "h-8 border border-border transition-colors",
@@ -210,12 +234,19 @@ export function AvailabilityGrid({
                     isSelected
                       ? isAllowed
                         ? "bg-primary hover:bg-primary/80"
-                        : "bg-primary/50 hover:bg-primary/40"
+                        : "border-2 border-amber-500 bg-amber-200 hover:bg-amber-300 dark:bg-amber-900 dark:hover:bg-amber-800"
                       : isAllowed
                         ? "bg-card hover:bg-accent"
                         : "bg-muted/50"
                   )}
-                />
+                >
+                  {canRemoveOldSelection ? (
+                    <TriangleAlert
+                      className="mx-auto h-4 w-4 text-amber-900 dark:text-amber-100"
+                      aria-hidden
+                    />
+                  ) : null}
+                </button>
               );
             })}
           </div>

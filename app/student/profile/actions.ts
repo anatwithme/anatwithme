@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { group } from "console";
+import {
+  INVALID_AVAILABILITY_ERROR,
+  invalidSlotIndicesForPreference,
+} from "@/lib/scheduling-window";
 
 type StudentPreference = "in_person" | "online" | "no_preference";
 type StudyMode = "group" | "independent";
@@ -95,6 +99,27 @@ export async function updateStudentProfile(
       error:
         "You cannot switch to Independent Study while assigned to a group. Reach out to your instructor to be removed first.",
     };
+  }
+
+  // Invalid availability must be corrected before a restrictive preference is saved.
+  if (studyMode === "group" && preference !== "online") {
+    const { data: saved, error: savedError } = await supabase
+      .from("availability")
+      .select("time_slot(slot_index)")
+      .eq("user_id", user.id);
+
+    if (savedError) {
+      return { ok: false, error: "Failed to check your saved availability." };
+    }
+
+    const slotIndices = (saved ?? []).flatMap((row) => {
+      const slot = row.time_slot as unknown as { slot_index: number } | null;
+      return slot ? [slot.slot_index] : [];
+    });
+
+    if (invalidSlotIndicesForPreference(slotIndices, preference).length > 0) {
+      return { ok: false, error: INVALID_AVAILABILITY_ERROR };
+    }
   }
 
   const avatar = formData.get("avatar");

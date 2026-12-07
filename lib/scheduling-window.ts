@@ -103,3 +103,23 @@ export function clampMeetingSchedule(
     meetEndTime: meetingEndTime(nextStartTime),
   };
 }
+
+export type MeetingPreference = ScheduledPreference | "no_preference";
+
+// No preference is scheduled the same way as in-person (the stricter window).
+export function schedulingPreferenceFor(
+  preference: MeetingPreference,
+): ScheduledPreference {
+  return preference === "online" ? "online" : "in_person";
+}
+
+export function invalidSlotIndicesForPreference(
+  slotIndices: number[],
+  preference: MeetingPreference,
+): number[] {
+  const scheduled = schedulingPreferenceFor(preference);
+  return slotIndices.filter((index) => !isSlotAllowedForPreference(index, scheduled));
+}
+
+export const INVALID_AVAILABILITY_ERROR =
+  "Some of your saved availability is outside the allowed times for this meeting preference. Update or remove those times on the Availability page, then save again.";

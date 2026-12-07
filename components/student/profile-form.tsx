@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { invalidSlotIndicesForPreference } from "@/lib/scheduling-window";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -86,9 +87,11 @@ function getInitials(name: string | null, fallbackEmail: string) {
 export default function ProfileForm({
   profile,
   showCompletionNotice = false,
+  availabilitySlotIndices = [],
 }: {
   profile: Profile;
   showCompletionNotice?: boolean;
+  availabilitySlotIndices?: number[];
 }) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -105,6 +108,9 @@ export default function ProfileForm({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const isIndependent = studyMode === "independent";
+  const invalidAvailabilityCount = isIndependent
+    ? 0
+    : invalidSlotIndicesForPreference(availabilitySlotIndices, preference).length;
   const isLockedToGroup = profile.hasAssignedGroup;
 
   const previewUrl = useMemo(
@@ -140,6 +146,11 @@ export default function ProfileForm({
 
     if (studyMode === "group" && !groupStudyAgreementAccepted) {
       toast.error("You must accept the group study agreement to join a group.");
+      return;
+    }
+
+    if (invalidAvailabilityCount > 0) {
+      toast.error("Update or remove your invalid availability before saving.");
       return;
     }
 
@@ -407,6 +418,27 @@ export default function ProfileForm({
                     />
                   ))}
                 </div>
+                {invalidAvailabilityCount > 0 ? (
+                  <div role="alert">
+                    <StatusCallout tone="warning">
+                      {invalidAvailabilityCount} of your saved availability
+                      {invalidAvailabilityCount === 1
+                        ? " time is"
+                        : " times are"}{" "}
+                      outside the allowed range for this meeting preference
+                      (Monday to Friday, 7:00 AM to 7:00 PM). Update or remove
+                      {invalidAvailabilityCount === 1 ? " it" : " them"} on the{" "}
+                      <Link
+                        href={`/student/availability?preference=${preference}`}
+                        className="font-medium underline"
+                      >
+                        Availability page
+                      </Link>
+                      , then come back to save. Your selections have not been
+                      changed.
+                    </StatusCallout>
+                  </div>
+                ) : null}
               </div>
 
               <div className="rounded-lg border bg-muted/20 p-4">
@@ -466,7 +498,11 @@ export default function ProfileForm({
           <span className="mr-auto hidden text-xs text-muted-foreground sm:inline">
             Changes only save when you click save.
           </span>
-          <Button type="submit" disabled={isPending} size="sm">
+          <Button
+            type="submit"
+            disabled={isPending || invalidAvailabilityCount > 0}
+            size="sm"
+          >
             {isPending ? "Saving..." : "Save changes"}
           </Button>
         </div>
