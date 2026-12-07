@@ -28,7 +28,7 @@ export function slotIndexToTime(
   )}:00:00`;
 }
 
-function getRoomDays(roomDay: RoomDayRow) {
+function getRoomSchedule(roomDay: RoomDayRow) {
   if (!roomDay) {
     return [];
   }
@@ -38,14 +38,13 @@ function getRoomDays(roomDay: RoomDayRow) {
     : [roomDay];
 
   return entries
-    .map((entry) => entry.day)
     .filter(
-      (day) =>
+      ({ day }) =>
         Number.isInteger(day) &&
         day >= 0 &&
         day <= 4,
     )
-    .sort((left, right) => left - right);
+    .sort((left, right) => left.day - right.day);
 }
 
 export async function loadRoomInventory(
@@ -56,7 +55,7 @@ export async function loadRoomInventory(
   const { data: rooms, error } = await supabase
     .from("room")
     .select(
-      "id, building, room_number, group_capacity, room_day(day)",
+      "id, building, room_number, group_capacity, room_day(day,hours)",
     );
 
   if (error) {
@@ -68,17 +67,17 @@ export async function loadRoomInventory(
   }
 
   return {
-    rooms: ((rooms ?? []) as RoomRow[]).map(
-      (room) => ({
+    rooms: ((rooms ?? []) as RoomRow[]).map((room) => {
+      const schedule = getRoomSchedule(room.room_day);
+      return {
         id: room.id,
         building: room.building,
         roomNumber: room.room_number,
-        groupCapacity:
-          room.group_capacity ??
-          DEFAULT_ROOM_GROUP_CAPACITY,
-        availableDays: getRoomDays(room.room_day),
-      }),
-    ),
+        groupCapacity: room.group_capacity ?? DEFAULT_ROOM_GROUP_CAPACITY,
+        availableDays: schedule.map(({ day }) => day),
+        schedule,
+      };
+    }),
   };
 }
 

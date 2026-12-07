@@ -59,7 +59,20 @@ If you are testing locally and your Supabase database is empty, the app will fai
 
 This project does not auto-create the database schema on first run, so the SQL file is required for a fresh Supabase project. 
 
+## Weekly room hours
+
+Apply `migrations/3_add_weekly_room_hours.sql` to an existing Supabase database before deploying the room actions. New local databases get the same change from `supabase-schema.sql`.
+
+Each `room_day` row represents one weekday (Monday = 0, Friday = 4). Existing rows have `hours = null`, so those rooms keep their weekday availability under the existing in-person scheduling rules. A missing weekday means the room is unavailable that day.
+
+`createRoom` and `updateRoom` accept a complete weekly `schedule`, for example `[{ day: 0, hours: [{ start: "10:00", end: "11:00" }] }]`. Omitted days are removed. For a selected day, use `hours: null` to return to weekday-only availability. The existing `days` input preserves saved hours on retained weekdays.
+
+Times are local campus wall-clock times, in 24-hour `HH:MM` format. Periods on the same day can touch but cannot overlap. Use `24:00` for an end exactly at midnight. Storing room hours does not grant an exception to the in-person meeting policy in #196.
+
+Run `scripts/test-weekly-room-hours.sql` as the database owner on a disposable test database with the schema installed. The test rolls back its changes.
+
 ## 🧱 Project Structure
+
 - app/page.tsx        # Main landing page
 - app/layout.tsx      # Root layout
 - components/       # Reusable UI components

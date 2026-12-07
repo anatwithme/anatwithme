@@ -3,6 +3,7 @@ import type {
   GroupPreference,
 } from "@/lib/group-management";
 import type { RoomOverflow } from "@/lib/room-assignment";
+import type { RoomScheduleDay } from "@/lib/room-schedule";
 
 export type StudentProfileRow = {
   user_id: string;
@@ -101,14 +102,7 @@ export type MatchingActionResult =
       overbookedCount: number;
     };
 
-export type RoomDayRow =
-  | {
-      day: number;
-    }
-  | {
-      day: number;
-    }[]
-  | null;
+export type RoomDayRow = RoomScheduleDay | RoomScheduleDay[] | null;
 
 export type RoomRow = {
   id: number;

@@ -1,3 +1,5 @@
+import type { RoomScheduleDay } from "./room-schedule";
+
 export const DEFAULT_ROOM_GROUP_CAPACITY = 4;
 
 export type RoomInventory = {
@@ -6,6 +8,7 @@ export type RoomInventory = {
   roomNumber: string;
   groupCapacity: number | null;
   availableDays: number[];
+  schedule?: RoomScheduleDay[];
 };
 
 export type ExistingRoomUsage = {
