@@ -83,9 +83,7 @@ export default async function AvailabilityPage({
     ? params.preference[0]
     : params.preference;
   const meetingPreference =
-    requested === "in_person" ||
-    requested === "online" ||
-    requested === "no_preference"
+    requested === "in_person" || requested === "no_preference"
       ? requested
       : (profile.preference ?? "no_preference");
 
