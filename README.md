@@ -3,6 +3,8 @@
 
 Documentation PDF: [5911 Hand Off Documentation.pdf](https://github.com/user-attachments/files/26911859/5911.Hand.Off.Documentation.pdf)
 
+[December 2026 handoff: access, release checks and next-team tasks](docs/december-2026-handoff.md)
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## 👨‍🏫 Admin Features
