@@ -12,6 +12,7 @@
 
 import {
   assignRoomsToGroups,
+  roomCoversMeeting,
   type ExistingRoomUsage,
   type RoomAssignmentCandidate,
   type RoomInventory,
@@ -204,6 +205,31 @@ test("skips a room when the meeting runs past closing", () => {
   assert(result.assignments[0]?.roomId === 4, "Expected the later-closing room");
 });
 
+for (const [label, secondStart, expected] of [
+  ["accepts consecutive periods", "09:30", true],
+  ["rejects a one-minute gap", "09:31", false],
+] as const) {
+  test(`${label} in manual and automatic room selection`, () => {
+    const room: RoomInventory = {
+      ...rooms[0],
+      schedule: [{ day: 0, hours: [
+        { start: secondStart, end: "10:00" },
+        { start: "09:00", end: "09:30" },
+      ] }],
+    };
+    const group = makeGroup(0, "09:00:00", "in_person", "10:00:00");
+    assert(
+      roomCoversMeeting(room, 0, "09:00:00", "10:00:00") === expected,
+      "Unexpected manual room eligibility",
+    );
+    const plan = assignRoomsToGroups([group], [room]);
+    assert(
+      plan.assignments[0]?.roomId === (expected ? room.id : null),
+      "Unexpected automatic room assignment",
+    );
+  });
+}
+
 test("treats a weekday with no listed hours as open all day", () => {
   const result = assignRoomsToGroups(
     [makeGroup(0, "19:00:00", "in_person", "20:00:00")],
@@ -228,5 +254,6 @@ if (failed === 0) {
   console.log("  All tests passed!");
 } else {
   console.log(`  ${failed} test(s) need attention.`);
+  process.exitCode = 1;
 }
 console.log("========================================\n");

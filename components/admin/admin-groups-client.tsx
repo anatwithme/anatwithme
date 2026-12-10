@@ -455,6 +455,14 @@ export default function AdminGroupsClient({
     meetEndTime: editForm.meetEndTime,
     preference: editForm.preference,
   };
+  const noCreateRoomOpen =
+    createForm.preference === "in_person" &&
+    roomsOpenForMeeting(
+      rooms,
+      createForm.dayOfWeek,
+      createForm.meetStartTime,
+      createForm.meetEndTime,
+    ).length === 0;
   const editOpenRooms = roomsOpenForMeeting(
     rooms,
     editForm.dayOfWeek,
@@ -686,11 +694,14 @@ export default function AdminGroupsClient({
       }
 
       closeCreateGroupDialog();
-      toast.success(
-        result.assignedCount && result.assignedCount > 0
-          ? `Group created and ${result.assignedCount} student${result.assignedCount === 1 ? "" : "s"} assigned.`
-          : "Empty group created.",
-      );
+      const message = result.assignedCount && result.assignedCount > 0
+        ? `Group created and ${result.assignedCount} student${result.assignedCount === 1 ? "" : "s"} assigned.`
+        : "Empty group created.";
+      if (result.roomUnassigned) {
+        toast.warning(message, { description: "No room was assigned to this in-person group." });
+      } else {
+        toast.success(message);
+      }
       router.refresh();
     } catch (createError) {
       console.error("createManualGroup error:", createError);
@@ -754,11 +765,14 @@ export default function AdminGroupsClient({
       }
 
       closeEditGroupDialog();
-      toast.success(
-        result.assignedCount && result.assignedCount > 0
-          ? `Group updated and ${result.assignedCount} new student${result.assignedCount === 1 ? "" : "s"} assigned.`
-          : "Group updated.",
-      );
+      const message = result.assignedCount && result.assignedCount > 0
+        ? `Group updated and ${result.assignedCount} new student${result.assignedCount === 1 ? "" : "s"} assigned.`
+        : "Group updated.";
+      if (result.roomUnassigned) {
+        toast.warning(message, { description: "No room was assigned to this in-person group." });
+      } else {
+        toast.success(message);
+      }
       router.refresh();
     } catch (updateError) {
       console.error("updateManualGroup error:", updateError);
@@ -952,6 +966,11 @@ export default function AdminGroupsClient({
             {formatManualPreference(createMeeting.preference)}
           </p>
           <p className="text-muted-foreground">{scheduleHint(createForm.preference)}</p>
+          {noCreateRoomOpen && (
+            <p role="status" className="text-sm text-destructive">
+              No room is open for this entire meeting. The group can be saved without a room.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">

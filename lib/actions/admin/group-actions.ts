@@ -330,6 +330,7 @@ export async function createManualGroup(
     warnings,
     assignedCount: selectedStudentIds.length,
     groupId: newGroup.id,
+    roomUnassigned: validation.value.preference === "in_person" && manualRoomId === null,
   };
 }
 
@@ -712,6 +713,7 @@ export async function updateManualGroup(
     warnings,
     assignedCount: memberIdsToAdd.length,
     groupId,
+    roomUnassigned: validation.value.preference === "in_person" && manualRoomId === null,
   };
 }
 
