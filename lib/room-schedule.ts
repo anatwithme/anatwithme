@@ -124,8 +124,8 @@ export function clockToMinutes(value: string): number | null {
   return hour * 60 + minute;
 }
 
-// A weekday with null or empty hours stays available at any time. A listed
-// window must contain the whole meeting, and a meeting may end exactly at close.
+// A weekday with null or empty hours stays available at any time.
+// Consecutive periods can cover one meeting, including its closing boundary.
 export function meetingFitsRoomSchedule(
   schedule: RoomScheduleDay[] | null | undefined,
   dayOfWeek: number,
@@ -140,12 +140,17 @@ export function meetingFitsRoomSchedule(
   const end = clockToMinutes(meetEndTime);
   if (start === null || end === null || end <= start) return false;
 
-  return day.hours.some((window) => {
-    const opens = clockToMinutes(window.start);
-    const closes = clockToMinutes(window.end);
-    if (opens === null || closes === null) return false;
-    return start >= opens && end <= closes;
-  });
+  let coveredUntil = start;
+  const periods = [...day.hours].sort((a, b) => a.start.localeCompare(b.start));
+  for (const period of periods) {
+    const opens = clockToMinutes(period.start);
+    const closes = clockToMinutes(period.end);
+    if (opens === null || closes === null || closes <= coveredUntil) continue;
+    if (opens > coveredUntil) return false;
+    coveredUntil = closes;
+    if (coveredUntil >= end) return true;
+  }
+  return false;
 }
 
 export function formatRoomHours(hours: RoomTimeWindow[] | null) {
