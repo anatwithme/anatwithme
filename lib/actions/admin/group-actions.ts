@@ -9,6 +9,7 @@ import { persistableAssignmentRange } from "@/lib/assignment-range";
 import {
   assignRoomsToGroups,
   DEFAULT_ROOM_GROUP_CAPACITY,
+  roomCoversMeeting,
 } from "@/lib/room-assignment";
 
 import {
@@ -247,6 +248,7 @@ export async function createManualGroup(
           dayOfWeek: validation.value.dayOfWeek,
           meetStartTime:
             validation.value.meetStartTime,
+          meetEndTime: validation.value.meetEndTime,
         },
       ],
       roomInventoryResult.rooms,
@@ -328,6 +330,7 @@ export async function createManualGroup(
     warnings,
     assignedCount: selectedStudentIds.length,
     groupId: newGroup.id,
+    roomUnassigned: validation.value.preference === "in_person" && manualRoomId === null,
   };
 }
 
@@ -528,13 +531,16 @@ export async function updateManualGroup(
       }
 
       if (
-        !targetRoom.availableDays.includes(
+        !roomCoversMeeting(
+          targetRoom,
           validation.value.dayOfWeek,
+          validation.value.meetStartTime,
+          validation.value.meetEndTime,
         )
       ) {
         return {
           error:
-            "Selected room is not available on the chosen day.",
+            "Selected room is not open for the entire meeting.",
         };
       }
 
@@ -563,6 +569,7 @@ export async function updateManualGroup(
               validation.value.dayOfWeek,
             meetStartTime:
               validation.value.meetStartTime,
+            meetEndTime: validation.value.meetEndTime,
           },
         ],
         roomInventoryResult.rooms,
@@ -706,6 +713,7 @@ export async function updateManualGroup(
     warnings,
     assignedCount: memberIdsToAdd.length,
     groupId,
+    roomUnassigned: validation.value.preference === "in_person" && manualRoomId === null,
   };
 }
 

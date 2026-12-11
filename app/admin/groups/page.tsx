@@ -62,7 +62,7 @@ export default async function AdminGroupsPage() {
   // fetch all rooms for the dropdown when creating/editing groups
   const { data: rooms, error: roomsError } = await supabase
     .from("room")
-    .select("id, building, room_number")
+    .select("id, building, room_number, room_day(day, hours)")
     .order("building", { ascending: true })
     .order("room_number", { ascending: true });
 
@@ -146,7 +146,15 @@ export default async function AdminGroupsPage() {
     <div className="w-full max-w-7xl space-y-2">
       <AdminGroupsClient
         groups={groups ?? []}
-        rooms={rooms ?? []}
+        rooms={(rooms ?? []).map((room) => ({
+          id: room.id,
+          building: room.building,
+          room_number: room.room_number,
+          schedule: (Array.isArray(room.room_day) ? room.room_day : []).map((entry) => ({
+            day: entry.day,
+            hours: entry.hours,
+          })),
+        }))}
         ungroupedStudents={ungroupedStudents}
         independentStudents={independentStudents}
         timeSlots={timeSlots ?? []}

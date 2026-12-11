@@ -75,6 +75,7 @@ export type ManualActionResult =
       warnings: CompatibilityWarning[];
       assignedCount?: number;
       groupId?: string;
+      roomUnassigned?: boolean;
     };
 
 export type MatchingActionResult =

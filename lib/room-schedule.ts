@@ -124,6 +124,46 @@ export function scheduleToPeriods(schedule: RoomScheduleDay[]): RoomPeriodDraft[
   return periods;
 }
 
+export function clockToMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})/.exec(value.trim());
+  if (!match) return null;
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour === 24 && minute === 0) return 24 * 60;
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+// A weekday with null or empty hours stays available at any time.
+// Consecutive periods can cover one meeting, including its closing boundary.
+export function meetingFitsRoomSchedule(
+  schedule: RoomScheduleDay[] | null | undefined,
+  dayOfWeek: number,
+  meetStartTime: string,
+  meetEndTime: string,
+): boolean {
+  const day = schedule?.find((entry) => entry.day === dayOfWeek);
+  if (!day) return false;
+  if (!day.hours?.length) return true;
+
+  const start = clockToMinutes(meetStartTime);
+  const end = clockToMinutes(meetEndTime);
+  if (start === null || end === null || end <= start) return false;
+
+  let coveredUntil = start;
+  const periods = [...day.hours].sort((a, b) => a.start.localeCompare(b.start));
+  for (const period of periods) {
+    const opens = clockToMinutes(period.start);
+    const closes = clockToMinutes(period.end);
+    if (opens === null || closes === null || closes <= coveredUntil) continue;
+    if (opens > coveredUntil) return false;
+    coveredUntil = closes;
+    if (coveredUntil >= end) return true;
+  }
+  return false;
+}
+
 export function formatRoomHours(hours: RoomTimeWindow[] | null) {
   if (!hours?.length) return "Any time";
   return [...hours]

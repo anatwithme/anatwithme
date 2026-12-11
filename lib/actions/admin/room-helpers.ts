@@ -1,4 +1,5 @@
 import { assignmentRangesOverlap } from "@/lib/assignment-range";
+import { meetingEndTime } from "@/lib/scheduling-window";
 
 import {
   type ExistingRoomUsage,
@@ -156,6 +157,9 @@ export function buildRoomCandidates(
     meetStartTime: slotIndexToTime(
       group.window.startIndex,
       group.window.day,
+    ),
+    meetEndTime: meetingEndTime(
+      slotIndexToTime(group.window.startIndex, group.window.day),
     ),
   }));
 }
